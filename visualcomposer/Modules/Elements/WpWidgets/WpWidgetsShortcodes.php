@@ -34,7 +34,8 @@ class WpWidgetsShortcodes extends Container implements Module
         $this->addEvent('vcv:inited', 'registerShortcode');
 
         /** @see \VisualComposer\Modules\Elements\WpWidgets\WpWidgetsShortcodes::checkWidgetsShortcode */
-        $this->wpAddFilter('content_save_pre', 'checkWidgetsShortcode');
+        $this->wpAddFilter('wp_insert_post_data', 'checkWidgetsShortcode', 999, 1);
+        $this->wpAddFilter('wp_insert_attachment_data', 'checkWidgetsShortcode', 999, 1);
     }
 
     /**
@@ -78,19 +79,99 @@ class WpWidgetsShortcodes extends Container implements Module
             $instance = $instance['widget-rss'][1];
         }
         $args = json_decode(rawurldecode($atts['args']), true);
-        $output = $widgets->render($atts['key'], $args, $instance);
+
+        if (!vchelper('AccessUserCapabilities')->isCurrentContentTrusted()) {
+            // Content saved by a user without unfiltered_html: allow core widgets only
+            // and filter the attribute values.
+            if (!$widgets->isDefault($atts['key'])) {
+                return '';
+            }
+            $instance = $this->sanitizeValue($instance);
+            $args = $this->sanitizeValue($args);
+        }
+
+        $args = $this->filterArgs($args);
+        $output = $widgets->render($atts['key'], $args, is_array($instance) ? $instance : []);
 
         return $output;
     }
 
     /**
+     * Keep only the wrapper keys the element editor sets.
+     *
+     * @param mixed $args
+     *
+     * @return array
+     */
+    protected function filterArgs($args)
+    {
+        $filtered = [
+            'before_widget' => '',
+            'after_widget' => '',
+            'before_title' => '',
+            'after_title' => '',
+        ];
+        if (is_array($args)) {
+            foreach ($filtered as $key => $value) {
+                if (isset($args[ $key ]) && is_scalar($args[ $key ])) {
+                    $filtered[ $key ] = (string)$args[ $key ];
+                }
+            }
+        }
+
+        return $filtered;
+    }
+
+    /**
+     * Recursively run wp_kses_post on every string value.
+     *
+     * @param mixed $value
+     *
+     * @return mixed
+     */
+    protected function sanitizeValue($value)
+    {
+        if (is_array($value)) {
+            $sanitized = [];
+            foreach ($value as $key => $item) {
+                $sanitized[ $key ] = $this->sanitizeValue($item);
+            }
+
+            return $sanitized;
+        }
+        if (is_string($value)) {
+            return wp_kses_post($value);
+        }
+        if (is_scalar($value) || is_null($value)) {
+            return $value;
+        }
+
+        return null;
+    }
+
+    /**
      * Remove vcv_widgets shortcode for users without unfiltered_html capability.
      *
+     * @param array $data Slashed post data.
+     *
+     * @return array
+     */
+    protected function checkWidgetsShortcode($data)
+    {
+        if (!is_array($data) || !isset($data['post_content']) || !is_string($data['post_content'])) {
+            return $data;
+        }
+        $data['post_content'] = $this->stripWidgetsShortcode($data['post_content']);
+
+        return $data;
+    }
+
+    /**
      * @param string $content
      *
      * @return string
      */
-    protected function checkWidgetsShortcode($content)
+    protected function stripWidgetsShortcode($content)
     {
         if (current_user_can('unfiltered_html')) {
             return $content;

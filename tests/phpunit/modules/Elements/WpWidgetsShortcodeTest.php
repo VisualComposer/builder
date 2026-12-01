@@ -28,6 +28,48 @@ class WpWidgetsShortcodeTest extends \WP_UnitTestCase
         $this->assertTrue(!empty($output3), $output3);
     }
 
+    public function testUntrustedAuthorRenderIsSanitized()
+    {
+        $contributor = self::factory()->user->create(['role' => 'contributor']);
+        $postId = self::factory()->post->create(
+            [
+                'post_author' => $contributor,
+                'post_content' => 'hello',
+            ]
+        );
+        $instance = rawurlencode(json_encode(['title' => '', 'text' => '<script>var a = 1;</script>hello']));
+        $args = rawurlencode(json_encode(['before_widget' => '<script>var b = 1;</script>']));
+
+        $GLOBALS['post'] = get_post($postId);
+        $output = do_shortcode('[vcv_widgets key="WP_Widget_Text" instance="' . $instance . '" args="' . $args . '"]');
+        $customHtml = do_shortcode(
+            '[vcv_widgets key="WP_Widget_Custom_HTML" instance="' . $instance . '"]'
+        );
+        unset($GLOBALS['post']);
+
+        $this->assertStringContainsString('hello', $output);
+        $this->assertStringNotContainsString('<script>', $output);
+        $this->assertEquals('', $customHtml);
+    }
+
+    public function testShortcodeStrippedOnSaveForUntrustedUser()
+    {
+        $contributor = self::factory()->user->create(['role' => 'contributor']);
+        wp_set_current_user($contributor);
+        kses_init();
+        $postId = wp_insert_post(
+            [
+                'post_title' => 'test',
+                'post_status' => 'pending',
+                'post_content' => '[vcv_widgets key="WP_Widget_Pages"]',
+            ]
+        );
+        kses_remove_filters();
+        wp_set_current_user(0);
+
+        $this->assertStringNotContainsString('vcv_widgets', get_post_field('post_content', $postId));
+    }
+
     protected function createPage()
     {
         wp_set_current_user(1);

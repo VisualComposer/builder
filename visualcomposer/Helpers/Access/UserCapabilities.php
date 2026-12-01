@@ -90,6 +90,67 @@ class UserCapabilities implements Helper
         return $is_unfiltered_html;
     }
 
+    /**
+     * Check if the content that is being rendered was saved by users with unfiltered_html capability.
+     * The post author and the last editor (if any) must have it. For revisions, the revision
+     * author must have it too. Content rendered from a Visual Composer AJAX request comes from
+     * the request itself, so the current user must have it as well.
+     *
+     * @param int|null $postId Defaults to the block/post that is being rendered.
+     *
+     * @return bool
+     */
+    public function isCurrentContentTrusted($postId = null)
+    {
+        if (defined('VCV_AJAX_REQUEST_CALL') && !current_user_can('unfiltered_html')) {
+            return false;
+        }
+        if ($postId === null) {
+            $postId = vchelper('Frontend')->getCurrentBlockId();
+        }
+        $post = $postId ? get_post($postId) : null;
+        if (!$post) {
+            return false;
+        }
+        // @codingStandardsIgnoreLine
+        if ($post->post_type === 'revision') {
+            // @codingStandardsIgnoreLine
+            if (!$this->userIdCanUnfilteredHtml($post->post_author)) {
+                return false;
+            }
+            // @codingStandardsIgnoreLine
+            $parent = $post->post_parent ? get_post($post->post_parent) : null;
+            if (!$parent) {
+                return false;
+            }
+            $post = $parent;
+        }
+
+        // @codingStandardsIgnoreLine
+        if (!$this->userIdCanUnfilteredHtml($post->post_author)) {
+            return false;
+        }
+
+        $lastEditorId = (int)get_post_meta($post->ID, '_edit_last', true);
+        if ($lastEditorId && !$this->userIdCanUnfilteredHtml($lastEditorId)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param int|string $userId
+     *
+     * @return bool
+     */
+    protected function userIdCanUnfilteredHtml($userId)
+    {
+        $user = get_userdata((int)$userId);
+
+        return $user && $user->has_cap('unfiltered_html');
+    }
+
     public function getPrefixedCapabilities()
     {
         if (!empty(self::$prefixedCapabilities)) {
