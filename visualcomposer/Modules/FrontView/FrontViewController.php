@@ -40,16 +40,41 @@ class FrontViewController extends Container implements Module
     }
 
     /**
+     * Random per-request token added to the markers created by encode(),
+     * so decode() only handles blocks that were encoded in this request.
+     *
+     * @var string|null
+     */
+    protected static $token = null;
+
+    /**
+     * @return string
+     */
+    protected function getToken()
+    {
+        if (self::$token === null) {
+            try {
+                self::$token = bin2hex(random_bytes(16));
+            } catch (\Exception $e) {
+                self::$token = wp_generate_password(32, false);
+            }
+        }
+
+        return self::$token;
+    }
+
+    /**
      * @param $content
      *
      * @return null|string|string[]
      */
     protected function encode($content)
     {
+        $marker = '<!--vcv no format:' . $this->getToken() . '-->';
         $content = preg_replace_callback(
             '/<!--vcv no format-->(.*)<!--vcv no format-->/si',
-            function ($matches) {
-                $result = '<p><!--vcv no format-->' .
+            function ($matches) use ($marker) {
+                $result = '<p>' . $marker .
                     base64_encode(
                         do_shortcode(
                             (string)vcfilter(
@@ -58,7 +83,7 @@ class FrontViewController extends Container implements Module
                             )
                         )
                     )
-                    . '<!--vcv no format--></p>';
+                    . $marker . '</p>';
 
                 return $result;
             },
@@ -75,15 +100,16 @@ class FrontViewController extends Container implements Module
      */
     protected function decode($content)
     {
+        $marker = preg_quote('<!--vcv no format:' . $this->getToken() . '-->', '/');
         $content = preg_replace_callback(
-            '/<p><!--vcv no format-->(.*)<!--vcv no format--><\/p>/si',
+            '/<p>' . $marker . '([A-Za-z0-9+\/=]*)' . $marker . '<\/p>/',
             function ($matches) {
                 $decoded = base64_decode($matches[1], true);
-                if ($decoded) {
+                if ($decoded !== false) {
                     return $decoded;
                 }
 
-                return $matches[1];
+                return '';
             },
             $content
         );
