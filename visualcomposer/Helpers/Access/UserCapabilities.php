@@ -92,7 +92,9 @@ class UserCapabilities implements Helper
 
     /**
      * Check if the content that is being rendered was saved by users with unfiltered_html capability.
-     * Both the post author and the last editor (if any) must have it.
+     * The post author and the last editor (if any) must have it. For revisions, the revision
+     * author must have it too. Content rendered from a Visual Composer AJAX request comes from
+     * the request itself, so the current user must have it as well.
      *
      * @param int|null $postId Defaults to the block/post that is being rendered.
      *
@@ -100,6 +102,9 @@ class UserCapabilities implements Helper
      */
     public function isCurrentContentTrusted($postId = null)
     {
+        if (defined('VCV_AJAX_REQUEST_CALL') && !current_user_can('unfiltered_html')) {
+            return false;
+        }
         if ($postId === null) {
             $postId = vchelper('Frontend')->getCurrentBlockId();
         }
@@ -108,29 +113,42 @@ class UserCapabilities implements Helper
             return false;
         }
         // @codingStandardsIgnoreLine
-        if ($post->post_type === 'revision' && $post->post_parent) {
+        if ($post->post_type === 'revision') {
             // @codingStandardsIgnoreLine
-            $parent = get_post($post->post_parent);
-            if ($parent) {
-                $post = $parent;
+            if (!$this->userIdCanUnfilteredHtml($post->post_author)) {
+                return false;
             }
+            // @codingStandardsIgnoreLine
+            $parent = $post->post_parent ? get_post($post->post_parent) : null;
+            if (!$parent) {
+                return false;
+            }
+            $post = $parent;
         }
 
         // @codingStandardsIgnoreLine
-        $author = get_userdata((int)$post->post_author);
-        if (!$author || !$author->has_cap('unfiltered_html')) {
+        if (!$this->userIdCanUnfilteredHtml($post->post_author)) {
             return false;
         }
 
         $lastEditorId = (int)get_post_meta($post->ID, '_edit_last', true);
-        if ($lastEditorId) {
-            $lastEditor = get_userdata($lastEditorId);
-            if (!$lastEditor || !$lastEditor->has_cap('unfiltered_html')) {
-                return false;
-            }
+        if ($lastEditorId && !$this->userIdCanUnfilteredHtml($lastEditorId)) {
+            return false;
         }
 
         return true;
+    }
+
+    /**
+     * @param int|string $userId
+     *
+     * @return bool
+     */
+    protected function userIdCanUnfilteredHtml($userId)
+    {
+        $user = get_userdata((int)$userId);
+
+        return $user && $user->has_cap('unfiltered_html');
     }
 
     public function getPrefixedCapabilities()
