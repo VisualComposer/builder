@@ -109,7 +109,7 @@ class FrontViewController extends Container implements Module
                     return $decoded;
                 }
 
-                return '';
+                return $matches[0];
             },
             $content
         );
