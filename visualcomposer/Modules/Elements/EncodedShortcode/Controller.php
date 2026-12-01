@@ -23,6 +23,7 @@ class Controller extends Container implements Module
         $this->addShortcode('vcv_encoded_shortcode', 'render');
 
         $this->wpAddFilter('wp_insert_post_data', [$this, 'checkEncodedPostData'], 999, 1);
+        $this->wpAddFilter('wp_insert_attachment_data', [$this, 'checkEncodedPostData'], 999, 1);
     }
 
     /**

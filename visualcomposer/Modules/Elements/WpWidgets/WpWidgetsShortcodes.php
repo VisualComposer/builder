@@ -35,6 +35,7 @@ class WpWidgetsShortcodes extends Container implements Module
 
         /** @see \VisualComposer\Modules\Elements\WpWidgets\WpWidgetsShortcodes::checkWidgetsShortcode */
         $this->wpAddFilter('wp_insert_post_data', 'checkWidgetsShortcode', 999, 1);
+        $this->wpAddFilter('wp_insert_attachment_data', 'checkWidgetsShortcode', 999, 1);
     }
 
     /**
