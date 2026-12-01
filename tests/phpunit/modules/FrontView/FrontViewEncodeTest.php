@@ -17,6 +17,6 @@ class FrontViewEncodeTest extends \WP_UnitTestCase
         $content = '<p><!--vcv no format-->' . base64_encode('<b>test</b>') . '<!--vcv no format--></p>';
         $decoded = vcfilter('vcv:frontView:content:decode', $content);
 
-        $this->assertStringNotContainsString('<b>test</b>', $decoded);
+        $this->assertEquals($content, $decoded);
     }
 }
