@@ -20,9 +20,39 @@ class Controller extends Container implements Module
 
     public function __construct()
     {
-        $this->addShortcode('vcv_encoded_shortcode');
+        $this->addShortcode('vcv_encoded_shortcode', 'render');
 
-        $this->wpAddFilter('content_save_pre', [$this, 'checkEncodedShortcode']);
+        $this->wpAddFilter('wp_insert_post_data', [$this, 'checkEncodedPostData'], 999, 1);
+    }
+
+    /**
+     * @param array $atts
+     * @param string $content Decoded shortcode content.
+     *
+     * @return string
+     */
+    protected function render($atts, $content)
+    {
+        if (!vchelper('AccessUserCapabilities')->isCurrentContentTrusted()) {
+            return wp_kses_post($content);
+        }
+
+        return $content;
+    }
+
+    /**
+     * @param array $data Slashed post data.
+     *
+     * @return array
+     */
+    public function checkEncodedPostData($data)
+    {
+        if (!is_array($data) || !isset($data['post_content']) || !is_string($data['post_content'])) {
+            return $data;
+        }
+        $data['post_content'] = $this->checkEncodedShortcode($data['post_content']);
+
+        return $data;
     }
 
     /**

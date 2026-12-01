@@ -90,6 +90,49 @@ class UserCapabilities implements Helper
         return $is_unfiltered_html;
     }
 
+    /**
+     * Check if the content that is being rendered was saved by users with unfiltered_html capability.
+     * Both the post author and the last editor (if any) must have it.
+     *
+     * @param int|null $postId Defaults to the block/post that is being rendered.
+     *
+     * @return bool
+     */
+    public function isCurrentContentTrusted($postId = null)
+    {
+        if ($postId === null) {
+            $postId = vchelper('Frontend')->getCurrentBlockId();
+        }
+        $post = $postId ? get_post($postId) : null;
+        if (!$post) {
+            return false;
+        }
+        // @codingStandardsIgnoreLine
+        if ($post->post_type === 'revision' && $post->post_parent) {
+            // @codingStandardsIgnoreLine
+            $parent = get_post($post->post_parent);
+            if ($parent) {
+                $post = $parent;
+            }
+        }
+
+        // @codingStandardsIgnoreLine
+        $author = get_userdata((int)$post->post_author);
+        if (!$author || !$author->has_cap('unfiltered_html')) {
+            return false;
+        }
+
+        $lastEditorId = (int)get_post_meta($post->ID, '_edit_last', true);
+        if ($lastEditorId) {
+            $lastEditor = get_userdata($lastEditorId);
+            if (!$lastEditor || !$lastEditor->has_cap('unfiltered_html')) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function getPrefixedCapabilities()
     {
         if (!empty(self::$prefixedCapabilities)) {
