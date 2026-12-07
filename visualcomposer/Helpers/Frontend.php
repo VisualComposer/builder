@@ -51,7 +51,7 @@ class Frontend implements Helper
         $query = [
             'vcv-editable' => '1',
             'vcv-source-id' => $sourceId,
-            'vcv-nonce' => vchelper('Nonce')->pageEditable(),
+            'vcv-nonce' => vchelper('Nonce')->pageEditable($sourceId),
         ];
 
         $editableUrl = $link . $question . http_build_query($query, '', '&');
@@ -110,13 +110,15 @@ class Frontend implements Helper
     {
         $requestHelper = vchelper('Request');
         $nonceHelper = vchelper('Nonce');
-        $sourceId = vchelper('Request')->input('vcv-source-id');
+        $sourceId = $requestHelper->input('vcv-source-id');
 
         if (
             $sourceId
+            && is_numeric($sourceId)
             && $requestHelper->exists('vcv-editable')
             && $requestHelper->exists('vcv-nonce')
-            && $nonceHelper->verifyPageEditable($requestHelper->input('vcv-nonce'))
+            && $nonceHelper->verifyPageEditable($requestHelper->input('vcv-nonce'), (int)$sourceId)
+            && vchelper('AccessCurrentUser')->wpAll(['edit_post', (int)$sourceId])->get()
         ) {
             return true;
         }
