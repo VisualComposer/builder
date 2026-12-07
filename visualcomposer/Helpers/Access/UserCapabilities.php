@@ -259,6 +259,10 @@ class UserCapabilities implements Helper
     {
         if (is_array($value)) {
             foreach ($value as $key => $item) {
+                if ($key === 'extraDataAttributes' && is_string($item)) {
+                    $value[ $key ] = $this->sanitizeExtraDataAttributes($item);
+                    continue;
+                }
                 $value[ $key ] = $this->sanitizeUntrustedElements($item);
             }
             // Raw JS element, also when nested in another element's attributes. Checked after the tag is sanitized.
@@ -274,6 +278,24 @@ class UserCapabilities implements Helper
         }
         // Checked before and after the other changes, as removing characters can create a shortcode.
         return $this->removeCodeShortcodes($this->sanitizeUntrustedString($this->removeCodeShortcodes($value)));
+    }
+
+    /**
+     * Custom element attributes (`name="value" name2="value2"`) need their quotes.
+     * The editor parses them into React props: event handler props from a string are ignored
+     * and quotes/brackets are removed from values. Event handlers, script URLs and HTML are removed here too.
+     *
+     * @param string $value
+     *
+     * @return string
+     */
+    protected function sanitizeExtraDataAttributes($value)
+    {
+        $value = $this->removeCodeShortcodes(wp_strip_all_tags($value));
+        $value = preg_replace('/(^|\s)on[a-z]+\s*=\s*"[^"]*"/i', '', $value);
+        $value = preg_replace('/(^|\s)[^\s="]+\s*=\s*"\s*(javascript|vbscript|data)\s*:[^"]*"/i', '', $value);
+
+        return str_replace('resolve(', 'resolve (', $value);
     }
 
     /**
