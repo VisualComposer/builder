@@ -216,6 +216,76 @@ class UserCapabilities implements Helper
     }
 
     /**
+     * Sanitize encoded page content (editor data) that was not saved by a trusted user.
+     *
+     * @param string $data rawurlencoded JSON
+     *
+     * @return string
+     */
+    public function sanitizeUntrustedPageContent($data)
+    {
+        if (!is_string($data)) {
+            return '';
+        }
+        $decoded = json_decode(rawurldecode($data), true);
+        if (!is_array($decoded)) {
+            return '';
+        }
+        $decoded = $this->sanitizeUntrustedElements($decoded);
+
+        return rawurlencode(wp_json_encode($decoded));
+    }
+
+    /**
+     * Sanitize editor elements (or any part of editor data) that were not saved by a trusted user:
+     * Raw JS code is removed, HTML goes through wp_kses_post, script URLs, style expressions
+     * and attribute break-outs are removed.
+     *
+     * @param mixed $value
+     *
+     * @return mixed
+     */
+    public function sanitizeUntrustedElements($value)
+    {
+        if (is_array($value)) {
+            // Raw JS element, also when nested in another element's attributes.
+            if (isset($value['tag'], $value['rawJs']) && $value['tag'] === 'rawJs') {
+                $value['rawJs'] = '';
+            }
+            foreach ($value as $key => $item) {
+                $value[ $key ] = $this->sanitizeUntrustedElements($item);
+            }
+
+            return $value;
+        }
+        if (!is_string($value)) {
+            return $value;
+        }
+        // Browsers ignore leading whitespace and control characters, and tabs/new lines inside the scheme.
+        $scheme = strtolower(str_replace(["\t", "\n", "\r"], '', ltrim($value, "\x00..\x20")));
+        if (preg_match('/^(javascript:|vbscript:|data:[\x00-\x20]*(text\/html|image\/svg))/', $scheme)) {
+            return '';
+        }
+        // Style values are processed by the editor style compiler, which evaluates resolve().
+        if (stripos($value, 'resolve(') !== false) {
+            return '';
+        }
+        if (strpos($value, '<') !== false) {
+            return wp_kses_post($value);
+        }
+        // URLs are placed into attributes of editor markup.
+        if (preg_match('/^\s*(https?:)?\/\//i', $value)) {
+            return esc_url_raw(trim($value));
+        }
+        // Plain values must not close an attribute and add another one (e.g. an event handler).
+        if (preg_match('/["\'`][^"\'`]*?\s(on[a-z]+|style|src|href)\s*=/i', $value)) {
+            return str_replace(['"', "'", '`'], '', $value);
+        }
+
+        return $value;
+    }
+
+    /**
      * @param int|string $userId
      *
      * @return bool

@@ -86,66 +86,6 @@ class Controller extends Container implements Module
     }
 
     /**
-     * Sanitize page data (editor data) that was not saved by a user with the unfiltered_html capability:
-     * Raw JS code is removed, HTML in element attributes goes through wp_kses_post,
-     * script URLs and style expressions are removed.
-     *
-     * @param string $data
-     *
-     * @return string
-     */
-    protected function sanitizeUntrustedContentData($data)
-    {
-        if (!is_string($data)) {
-            return '';
-        }
-        $decoded = json_decode(rawurldecode($data), true);
-        if (!is_array($decoded)) {
-            return '';
-        }
-        $decoded = $this->sanitizeUntrustedValue($decoded);
-
-        return rawurlencode(wp_json_encode($decoded));
-    }
-
-    /**
-     * @param mixed $value
-     *
-     * @return mixed
-     */
-    protected function sanitizeUntrustedValue($value)
-    {
-        if (is_array($value)) {
-            // Raw JS element, also when nested in another element's attributes.
-            if (isset($value['tag'], $value['rawJs']) && $value['tag'] === 'rawJs') {
-                $value['rawJs'] = '';
-            }
-            foreach ($value as $key => $item) {
-                $value[ $key ] = $this->sanitizeUntrustedValue($item);
-            }
-
-            return $value;
-        }
-        if (!is_string($value)) {
-            return $value;
-        }
-        // Browsers ignore leading whitespace and control characters, and tabs/new lines inside the scheme.
-        $scheme = strtolower(str_replace(["\t", "\n", "\r"], '', ltrim($value, "\x00..\x20")));
-        if (preg_match('/^(javascript:|vbscript:|data:[\x00-\x20]*(text\/html|image\/svg))/', $scheme)) {
-            return '';
-        }
-        // Style values are processed by the editor style compiler, which evaluates resolve().
-        if (stripos($value, 'resolve(') !== false) {
-            return '';
-        }
-        if (strpos($value, '<') !== false) {
-            return wp_kses_post($value);
-        }
-
-        return $value;
-    }
-
-    /**
      * @param $sourceId
      *
      * @return array
@@ -211,7 +151,7 @@ class Controller extends Container implements Module
         if ($post) {
             $data = $this->getContentData($sourceId, $post);
             if (!empty($data) && !vchelper('AccessUserCapabilities')->isPageContentTrusted($sourceId, $data)) {
-                $data = $this->sanitizeUntrustedContentData($data);
+                $data = vchelper('AccessUserCapabilities')->sanitizeUntrustedPageContent($data);
             }
             // @codingStandardsIgnoreLine
             $response['post_content'] = $post->post_content;

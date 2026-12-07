@@ -93,6 +93,38 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertSame('', $elements['link2']['link']['url']);
     }
 
+    public function testUntrustedUrlCannotBreakOutOfAttribute()
+    {
+        $helper = vchelper('AccessUserCapabilities');
+        $value = $helper->sanitizeUntrustedElements(
+            ['image' => 'https://example.test/x" onmouseover="window.z=1', 'title' => 'x" onclick="window.z=1']
+        );
+        $this->assertStringNotContainsString('"', $value['image']);
+        $this->assertStringNotContainsString('"', $value['title']);
+        $this->assertSame('He said "hi"', $helper->sanitizeUntrustedElements('He said "hi"'));
+        $this->assertSame('https://example.test/a.jpg', $helper->sanitizeUntrustedElements('https://example.test/a.jpg'));
+    }
+
+    public function testUntrustedTemplateElementsAreSanitized()
+    {
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        $templateId = $this->factory->post->create(
+            ['post_type' => 'vcv_templates', 'post_author' => $contributorId, 'post_status' => 'publish']
+        );
+        $method = new ReflectionMethod(\VisualComposer\Helpers\EditorTemplates::class, 'getTemplateElements');
+        $method->setAccessible(true);
+
+        wp_set_current_user(1);
+        $elements = $method->invoke(vchelper('EditorTemplates'), $this->pageContent(), get_post($templateId));
+        $this->assertSame('', $elements['js1']['rawJs']);
+
+        // Saved through the editor by a trusted user.
+        update_post_meta($templateId, VCV_PREFIX . 'pageContent', $this->pageContent());
+        vchelper('AccessUserCapabilities')->markPageContentTrusted($templateId);
+        $elements = $method->invoke(vchelper('EditorTemplates'), $this->pageContent(), get_post($templateId));
+        $this->assertSame('window.x=1;', $elements['js1']['rawJs']);
+    }
+
     public function testEditorDataSavedByTrustedUserIsUnchanged()
     {
         $contributorId = $this->factory->user->create(['role' => 'contributor']);

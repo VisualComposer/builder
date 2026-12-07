@@ -207,14 +207,20 @@ AND b.meta_key='_vcv-type' AND b.meta_value='custom'
      */
     protected function getTemplateElements($meta, $template)
     {
+        $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
         $templateElements = [];
         if (!empty($meta)) {
             $decoded = json_decode(rawurldecode($meta), true);
             if ($decoded && isset($decoded['elements'])) {
                 $templateElements = $decoded['elements'];
             }
+            $isTrusted = $userCapabilitiesHelper->isPageContentTrusted($template->ID, $meta);
         } else {
             $templateElements = $this->getTemplateElementsByMeta($template->ID);
+            $isTrusted = $userCapabilitiesHelper->isContentAuthorTrusted($template->ID);
+        }
+        if (!$isTrusted && is_array($templateElements)) {
+            $templateElements = $userCapabilitiesHelper->sanitizeUntrustedElements($templateElements);
         }
 
         return $templateElements;
