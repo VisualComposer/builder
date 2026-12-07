@@ -325,15 +325,18 @@ class WpmlController extends Container implements Module
         if (!is_string($value)) {
             return null;
         }
-        $sanitized = vchelper('AccessUserCapabilities')->sanitizeUntrustedElements($value);
+        $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
+        $sanitized = $userCapabilitiesHelper->sanitizeUntrustedElements($value);
         if ($sanitized === $value) {
             return $value;
         }
+        // Compare with the value written the same way, so only removed content counts.
+        $expected = strpos($value, '<') !== false ? $userCapabilitiesHelper->rewriteHtml($value) : $value;
         $decode = function ($html) {
             return html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         };
 
-        return $decode($sanitized) === $decode($value) ? $sanitized : null;
+        return $decode($sanitized) === $decode($expected) ? $sanitized : null;
     }
 
     /**

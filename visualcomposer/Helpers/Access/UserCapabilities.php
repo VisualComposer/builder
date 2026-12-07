@@ -320,6 +320,21 @@ class UserCapabilities implements Helper
         $value = wp_kses_post($value);
         // Comments are not needed in element data, their content is not checked below.
         $value = preg_replace('/<!--.*?(-->|$)/s', '', $value);
+
+        return $this->rewriteHtml($value);
+    }
+
+    /**
+     * Write HTML the way untrusted HTML is written after filtering, without filtering it:
+     * quotes in text as entities, attributes double-quoted with escaped values.
+     * Used to tell if filtering removed something or only changed how the HTML is written.
+     *
+     * @param string $value
+     *
+     * @return string
+     */
+    public function rewriteHtml($value)
+    {
         $parts = preg_split('/(<[^>]*>)/', $value, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($parts as $index => $part) {
             if ($index % 2 === 0) {

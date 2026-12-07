@@ -148,6 +148,64 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $this->assertTrue(vchelper('AccessUserCapabilities')->hasTrustedPageContentMark($translated, $stored));
     }
 
+    public function testFormattingOnlyChangesKeepTheTranslation()
+    {
+        $elements = [
+            $this->field('h2.rawHtml', "<p class='a'>Hola</p>"),
+            $this->field('t1.output', '<br/>Hola'),
+        ];
+        $result = $this->call('insertTranslatedElementsToVcvPageContent', [$this->pageContent(), $elements, false]);
+
+        $this->assertSame('<p class="a">Hola</p>', $result['elements']['h2']['rawHtml']);
+        $this->assertSame('<br />Hola', $result['elements']['t1']['output']);
+    }
+
+    public function testTranslatorTrustBranches()
+    {
+        $adminId = $this->factory->user->create(['role' => 'administrator']);
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        if (is_multisite()) {
+            grant_super_admin($adminId);
+        }
+        $script = '<p>Hola</p><script>window.translated=1</script>';
+        $cases = [
+            'privileged translator completes' => [$adminId, $adminId, true],
+            'other unprivileged user completes' => [$adminId, $contributorId, false],
+            'completed without a user' => [$adminId, 0, true],
+            'missing translator' => [null, $adminId, false],
+            'unprivileged translator' => [$contributorId, $contributorId, false],
+        ];
+        foreach ($cases as $name => list($translatorId, $currentUserId, $isTrusted)) {
+            $original = $this->factory->post->create(['post_author' => $adminId]);
+            $translated = $this->factory->post->create(['post_author' => $adminId]);
+            update_post_meta($original, VCV_PREFIX . 'pageContent', rawurlencode(wp_json_encode($this->pageContent())));
+            vchelper('AccessUserCapabilities')->markPageContentTrusted($original);
+
+            $job = new stdClass();
+            // @codingStandardsIgnoreStart
+            $job->original_doc_id = $original;
+            if ($translatorId) {
+                $job->translator_id = $translatorId;
+            }
+            $nameField = new stdClass();
+            $nameField->field_type = 'field-vcv-pageContent-0-name';
+            $nameField->field_finished = 1;
+            // @codingStandardsIgnoreEnd
+            $job->elements = [$nameField, $this->field('h1.rawHtml', $script)];
+
+            wp_set_current_user($currentUserId);
+            $this->call('completeTranslationJobSaving', [$translated, [], $job]);
+            $stored = get_post_meta($translated, VCV_PREFIX . 'pageContent', true);
+            $decoded = json_decode(rawurldecode($stored), true);
+
+            $expected = $isTrusted ? $script : $this->pageContent()['elements']['h1']['rawHtml'];
+            $this->assertSame($expected, $decoded['elements']['h1']['rawHtml'], $name);
+            // The original is trusted, so the translation is too.
+            $this->assertTrue(vchelper('AccessUserCapabilities')->hasTrustedPageContentMark($translated, $stored), $name);
+        }
+        wp_set_current_user(0);
+    }
+
     public function testTrustedTranslatorValuesAreUsed()
     {
         $elements = [$this->field('h1.rawHtml', '<p>Hola</p><script>window.original=1</script>')];
