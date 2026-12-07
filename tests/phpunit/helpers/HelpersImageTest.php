@@ -243,4 +243,37 @@ class HelpersImageTest extends WP_UnitTestCase
 
         // Not sure about testing this method as it requires to resize a real images
     }
+
+    public function testParseImageEscapesAttributes()
+    {
+        $helper = vchelper('Image');
+        $cases = [
+            'class="x" data-width="1" data-height="1" src="/missing.jpg" alt="a data-default-image=\'true" title=" q=1 onerror=x "',
+            'class="x" data-width="1" data-height="1" src="/m$0x.jpg?a=$0 onerror=x"',
+            'class="x" data-width="1" data-height="1" src="/m.jpg" onerror="x" data-ok="1"',
+        ];
+        foreach ($cases as $attributes) {
+            $output = $helper->parseImage(['[vcvSingleImage ' . $attributes . ']', $attributes]);
+            $document = new DOMDocument();
+            // @codingStandardsIgnoreLine
+            @$document->loadHTML('<body>' . $output . '</body>');
+            $image = $document->getElementsByTagName('img')->item(0);
+            $this->assertNotNull($image, $output);
+            foreach ($image->attributes as $attribute) {
+                $this->assertContains(
+                    $attribute->name,
+                    ['class', 'width', 'height', 'alt', 'title', 'src', 'srcset', 'data-src', 'data-ok'],
+                    $output
+                );
+            }
+        }
+        $output = $helper->parseImage(
+            [
+                '',
+                'class="x" data-width="1" data-height="1" src="/m.jpg" alt="Tom &amp; Jerry\'s" title=\'Say "hi"\'',
+            ]
+        );
+        $this->assertStringContainsString('alt="Tom &amp; Jerry&#039;s"', $output);
+        $this->assertStringContainsString('title="Say &quot;hi&quot;"', $output);
+    }
 }

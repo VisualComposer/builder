@@ -15,41 +15,53 @@ class Image implements Helper
     public function parseImage($matches)
     {
         if (isset($matches[1])) {
-            preg_match('(\ssrc=["|\'](.*?)["|\'])', $matches[1], $matchesUrl);
-            if (isset($matchesUrl[1])) {
-                $src = $matchesUrl[1];
+            $attributes = $this->parseShortcodeAttributes($matches[1]);
+            if (!isset($attributes['src'], $attributes['data-width'], $attributes['data-height'])) {
+                return $matches[0];
             }
-
-            preg_match('(data-height=["|\']([0-9]{0,4})["|\'])', $matches[1], $matchesHeight);
-            if (isset($matchesHeight[1])) {
-                $height = (int)$matchesHeight[1];
-            }
-
-            preg_match('(data-width=["|\']([0-9]{0,4})["|\'])', $matches[1], $matchesWidth);
-            if (isset($matchesWidth[1])) {
-                $width = (int)$matchesWidth[1];
-            }
+            $width = (int)$attributes['data-width'];
+            $height = (int)$attributes['data-height'];
 
             $dynamic = false;
-            if (vcvenv('VCV_JS_FT_DYNAMIC_FIELDS')) {
-                $isMatches = preg_match('(\sdata-dynamic=["|\'](.*?)["|\'])', $matches[1], $matchesDynamic);
-                if ($isMatches) {
-                    $dynamic = $matchesDynamic[1];
-                }
+            if (vcvenv('VCV_JS_FT_DYNAMIC_FIELDS') && !empty($attributes['data-dynamic'])) {
+                $dynamic = $attributes['data-dynamic'];
             }
 
-            $attachmentId = 0;
-            preg_match('(data-attachment-id=["|\'](\d+)["|\'])', $matches[1], $matchesAttachmentId);
-            if (isset($matchesAttachmentId[1])) {
-                $attachmentId = (int)$matchesAttachmentId[1];
-            }
+            $attachmentId = isset($attributes['data-attachment-id']) ? (int)$attributes['data-attachment-id'] : 0;
 
-            if (isset($src, $width, $height)) {
-                return $this->generateImage($matches, $src, $width, $height, $dynamic, $attachmentId);
-            }
+            return $this->generateImage($matches, $attributes['src'], $width, $height, $dynamic, $attachmentId);
         }
 
         return $matches[0];
+    }
+
+    /**
+     * Parse `[vcvSingleImage ...]` attributes: known names and data-* only, values decoded once.
+     *
+     * @param string $attributesString
+     *
+     * @return array
+     */
+    protected function parseShortcodeAttributes($attributesString)
+    {
+        $parsed = shortcode_parse_atts($attributesString);
+        $attributes = [];
+        if (!is_array($parsed)) {
+            return $attributes;
+        }
+        $allowed = ['class', 'src', 'alt', 'title'];
+        foreach ($parsed as $name => $value) {
+            if (!is_string($name) || !is_string($value)) {
+                continue;
+            }
+            $name = strtolower($name);
+            if (!in_array($name, $allowed, true) && !preg_match('/^data-[a-z0-9-]+$/', $name)) {
+                continue;
+            }
+            $attributes[ $name ] = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        return $attributes;
     }
 
     public function getImageData($url)
@@ -88,7 +100,11 @@ class Image implements Helper
      */
     protected function generateImage($content, $src, $width = false, $height = false, $dynamic = false, $attachmentId = 0)
     {
-        $src = $this->getLazyLoadSrc($content[1], $src);
+        $attributes = $this->parseShortcodeAttributes($content[1]);
+        $isLazyload = isset($attributes['data-src']);
+        if ($isLazyload) {
+            $src = set_url_scheme($attributes['data-src']);
+        }
         $imageData = $this->getImageData($src);
 
         // Add some additional data for the image
@@ -124,8 +140,6 @@ class Image implements Helper
             }
         }
 
-        $attributes = $content[1];
-        $isLazyload = strpos($content[1], 'data-src=') !== false;
         $attributes = $this->getImageAttributes($isLazyload, $newSrc, $src, $attributes, $dynamic);
 
         return '<img ' . $attributes . '/>';
@@ -203,31 +217,37 @@ class Image implements Helper
     }
 
     /**
-     * @param $isLazyload
-     * @param $newSrc
-     * @param $src
-     * @param $attributes
-     * @param $dynamic
+     * Build the <img> attributes from the parsed shortcode attributes, every value escaped.
+     *
+     * @param bool $isLazyload
+     * @param string $newSrc Generated srcset attribute (already escaped) or empty
+     * @param string $src
+     * @param array $attributes Parsed shortcode attributes
+     * @param string|bool $dynamic
      *
      * @return string
      */
     protected function getImageAttributes($isLazyload, $newSrc, $src, $attributes, $dynamic)
     {
-        if ($isLazyload) {
-            $newSrc .= ' src=""';
-            $newDataSrc = ' data-src="' . set_url_scheme($src) . '"';
-            $attributes = preg_replace('(\sdata-src=["|\'](.*?)["|\'])', $newDataSrc, $attributes);
-        } else {
-            $urlSchemeSrc = set_url_scheme($src);
-            $newSrc .= ' src="' . $urlSchemeSrc . '"';
+        $output = [];
+        foreach ($attributes as $name => $value) {
+            if (in_array($name, ['src', 'data-src', 'data-default-image'], true)) {
+                continue;
+            }
+            if (!$dynamic && in_array($name, ['data-width', 'data-height'], true)) {
+                $name = substr($name, 5);
+            }
+            $escaped = $name === 'data-img-src' ? esc_url($value) : esc_attr($value);
+            $output[] = $name . '="' . $escaped . '"';
         }
-        $attributes = preg_replace('(\ssrc=["|\'](.*?)["|\'])', $newSrc, $attributes);
-        $attributes = preg_replace('(data-default-image=["|\'](true|false)["|\'])', '', $attributes);
-        if (!$dynamic) {
-            $attributes = str_replace(['data-height', 'data-width'], ['height', 'width'], $attributes);
+        if ($isLazyload) {
+            $output[] = 'data-src="' . esc_url(set_url_scheme($src)) . '"';
+            $output[] = 'src=""';
+        } else {
+            $output[] = 'src="' . esc_url(set_url_scheme($src)) . '"';
         }
 
-        return $attributes;
+        return trim($newSrc) . ' ' . implode(' ', $output) . ' ';
     }
 
     /**

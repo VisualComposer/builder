@@ -186,14 +186,24 @@ const API = {
       return encoded !== char ? encoded : '%' + char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')
     })
   },
+  // Remove editor-only data-vcv-* attributes by name on the parsed nodes (not with a regex on the HTML string).
+  removeEditorAttributes (fragment:DocumentFragment) {
+    fragment.querySelectorAll('*').forEach((node) => {
+      Array.from(node.attributes).forEach((attribute) => {
+        if (attribute.name.indexOf('data-vcv-') === 0) {
+          node.removeAttribute(attribute.name)
+        }
+      })
+    })
+  },
   normalizeHtml (data:string) {
     data = data
-      .replace(/\s*\bdata-vcv-[^"<>]+"[^"<>]+"+/g, '')
       .replace(/<!--\[vcvSourceHtml]/g, '')
       .replace(/\[\/vcvSourceHtml]-->/g, '')
     // .replace(/&quot;/g, "'")
     const range = document.createRange()
     const documentFragment = range.createContextualFragment(data)
+    API.removeEditorAttributes(documentFragment)
 
     let helper = documentFragment.querySelector('vcvhelper, .vcvhelper')
 
@@ -245,7 +255,6 @@ const API = {
   },
   getTextContent (data:string) {
     data = data
-      .replace(/\s*\bdata-vcv-[^"<>]+"[^"<>]+"+/g, '')
       .replace(/<!--\[vcvSourceHtml]/g, '')
       .replace(/\[\/vcvSourceHtml]-->/g, '')
       .replace(/<\//g, ' </')
@@ -253,6 +262,7 @@ const API = {
     // TODO: filter HTML for shortcodes
     const range = document.createRange()
     const documentFragment = range.createContextualFragment(data)
+    API.removeEditorAttributes(documentFragment)
 
     let helper = documentFragment.querySelector('style, script, noscript, meta, title, .vcv-ui-blank-row-container, .vcv-row-control-container')
 

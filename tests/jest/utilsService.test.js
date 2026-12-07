@@ -26,6 +26,18 @@ describe('Test utilsService', () => {
 
   vcCake.env('VCV_DEBUG', true)
   vcCake.start(() => {
+    test('Utils Service normalizeHtml removes editor attributes by name', () => {
+      const html = '<div class="a" data-vcv-element="x"><img alt="data-vcv-x" title=""><span data-vcvs-keep="1">t</span></div>'
+      const result = utils.normalizeHtml(html)
+      const container = document.createElement('div')
+      container.innerHTML = result
+      const img = container.querySelector('img')
+      expect(container.querySelector('[data-vcv-element]')).toBe(null)
+      expect(img.getAttribute('alt')).toBe('data-vcv-x')
+      expect(img.getAttribute('title')).toBe('')
+      expect(img.attributes.length).toBe(2)
+      expect(container.querySelector('span').getAttribute('data-vcvs-keep')).toBe('1')
+    })
     test('Utils Service escapeHtmlAttribute', () => {
       expect(utils.escapeHtmlAttribute('a"b\'c<d>e&f`g')).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f&#96;g')
       expect(utils.escapeHtmlAttribute(0)).toBe('0')
