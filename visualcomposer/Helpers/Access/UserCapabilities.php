@@ -20,7 +20,7 @@ class UserCapabilities implements Helper
     /**
      * Plugin shortcodes (vcv_*, vcvSingleImage) that output code or markup from their attributes and content.
      */
-    protected const CODE_SHORTCODES = '/\[\s*\/?\s*(vcv_[a-z0-9_]+|vcvSingleImage)(?=[\s\]\/])/i';
+    protected const CODE_SHORTCODES = '/\[\s*\/?\s*(vcv_[a-z0-9_]+|vcvSingleImage)(?![\w-])/i';
 
     protected static $prefixedCapabilities = [];
 
