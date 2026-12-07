@@ -200,6 +200,10 @@ class ContentUrlReplaceController extends Container implements Module
                 if ($wasTrusted) {
                     $userCapabilitiesHelper->markPageContentTrusted($sourceId);
                 }
+                // Runs after the editor data was checked, so check the rewritten data again.
+                if (!$userCapabilitiesHelper->isPageContentTrusted($sourceId, $encodedPageContent)) {
+                    $encodedPageContent = $userCapabilitiesHelper->sanitizeUntrustedPageContent($encodedPageContent);
+                }
                 $response['data'] = $encodedPageContent;
             }
         }

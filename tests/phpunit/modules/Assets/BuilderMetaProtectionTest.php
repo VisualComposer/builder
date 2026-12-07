@@ -132,6 +132,12 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
             $this->assertSame(0, preg_match('/[=<>]/', $matches[1]), $crafted);
         }
         $this->assertSame('T', $helper->sanitizeUntrustedElements('<!-- wp:vcv-gutenberg-blocks/dynamic-field-block x -->T'));
+        // Keys must be plain names, otherwise the marker with its data is removed.
+        $sanitized = $helper->sanitizeUntrustedElements(
+            '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"\\u003c\\u002fx\\u003e onerror":"x"} -->T'
+        );
+        $this->assertStringNotContainsString('onerror', $sanitized);
+        $this->assertStringNotContainsString('{', $sanitized);
         $this->assertSame('<p>x</p>', $helper->sanitizeUntrustedElements('<!-- note --><p>x</p>'));
         // Editor helper data attributes are removed.
         $this->assertStringNotContainsString(
