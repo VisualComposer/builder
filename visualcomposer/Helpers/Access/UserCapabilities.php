@@ -292,10 +292,20 @@ class UserCapabilities implements Helper
     protected function sanitizeExtraDataAttributes($value)
     {
         $value = $this->removeCodeShortcodes(wp_strip_all_tags($value));
-        $value = preg_replace('/(^|\s)on[a-z]+\s*=\s*"[^"]*"/i', '', $value);
-        $value = preg_replace('/(^|\s)[^\s="]+\s*=\s*"\s*(javascript|vbscript|data)\s*:[^"]*"/i', '', $value);
+        // Parsed and named like the editor does it (elementComponent.js getExtraDataAttributes).
+        preg_match_all('/(\S+)="[^"]+"/', $value, $matches);
+        $attributes = [];
+        foreach ($matches[0] as $index => $attribute) {
+            $name = strtolower(preg_replace('/[\[\](){}",.?!&@$`\'+*%#^_:;]+/', '', $matches[1][ $index ]));
+            $attributeValue = substr($attribute, strpos($attribute, '=') + 1);
+            $isHandler = $name === '' || strpos($name, 'on') === 0 || $name === 'is';
+            if ($isHandler || $this->isScriptUrl(trim($attributeValue, '"'))) {
+                continue;
+            }
+            $attributes[] = str_replace('resolve(', 'resolve (', $attribute);
+        }
 
-        return str_replace('resolve(', 'resolve (', $value);
+        return implode(' ', $attributes);
     }
 
     /**
