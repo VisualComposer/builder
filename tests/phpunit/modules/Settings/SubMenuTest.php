@@ -17,6 +17,7 @@ class SubMenuTest extends WP_UnitTestCase
         global $submenu;
         $submenu = $this->submenuBackup;
         wp_set_current_user(0);
+        remove_role('vcv_test_restricted');
         parent::tearDown();
     }
 
@@ -46,13 +47,26 @@ class SubMenuTest extends WP_UnitTestCase
         $this->assertArrayNotHasKey('vcv-getting-started', $submenu);
         $this->assertSame('vcv-test-addon', $submenu['vcv-settings'][0][2]);
         $this->assertSame('vcv-submenu--vcv-test-addon', $submenu['vcv-settings'][0][4]);
+    }
 
-        remove_role('vcv_test_restricted');
+    public function testRestrictedUserDashboardPage()
+    {
+        add_role('vcv_test_restricted', 'Restricted', ['read' => true, 'edit_posts' => true]);
+        $userId = $this->factory->user->create(['role' => 'vcv_test_restricted']);
+        wp_set_current_user($userId);
+
+        $this->addPage(
+            ['slug' => 'vcv-test-dashboard', 'title' => 'Dashboard', 'capability' => 'edit_posts', 'isDashboardPage' => true],
+            false
+        );
+
+        global $submenu;
+        $this->assertSame('vcv-test-dashboard', $submenu['vcv-getting-started'][0][2]);
     }
 
     public function testExtraClassIsAddedToPageInItsParentMenu()
     {
-        wp_set_current_user(1);
+        wp_set_current_user($this->factory->user->create(['role' => 'administrator']));
         global $submenu;
         $submenu['vcv-settings'] = [['Settings', 'edit_pages', 'vcv-settings']];
 
