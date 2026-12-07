@@ -159,14 +159,21 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $this->assertSame('<p class="a">Hola</p>', $result['elements']['h2']['rawHtml']);
         $this->assertSame('<br />Hola', $result['elements']['t1']['output']);
 
-        // Removed attributes and URL schemes still keep the original.
-        $elements = [
-            $this->field('h2.rawHtml', '<div data-vcvs-html="content">Hola</div>'),
-            $this->field('t1.output', '<a href="javascript:window.z=1">Hola</a>'),
-        ];
-        $result = $this->call('insertTranslatedElementsToVcvPageContent', [$this->pageContent(), $elements, false]);
-        $this->assertSame($this->pageContent()['elements']['h2']['rawHtml'], $result['elements']['h2']['rawHtml']);
-        $this->assertSame($this->pageContent()['elements']['t1']['output'], $result['elements']['t1']['output']);
+        // Removed attributes, changed URL schemes and plugin shortcodes keep the original.
+        foreach (
+            [
+                '<div data-vcvs-html="content">Hola</div>',
+                '<a href="javascript:window.z=1">Hola</a>',
+                '<a href="custom:target">Hola</a>',
+                '[vcv_encoded_shortcode]PHNjcmlwdD53aW5kb3cuej0xPC9zY3JpcHQ+[/vcv_encoded_shortcode]',
+                '<p>Hola [vcv_widgets key="x"]</p>',
+            ] as $translation
+        ) {
+            $elements = [$this->field('h2.rawHtml', $translation), $this->field('t1.output', $translation)];
+            $result = $this->call('insertTranslatedElementsToVcvPageContent', [$this->pageContent(), $elements, false]);
+            $this->assertSame($this->pageContent()['elements']['h2']['rawHtml'], $result['elements']['h2']['rawHtml'], $translation);
+            $this->assertSame($this->pageContent()['elements']['t1']['output'], $result['elements']['t1']['output'], $translation);
+        }
     }
 
     public function testTranslatorTrustBranches()

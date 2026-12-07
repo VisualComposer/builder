@@ -436,7 +436,9 @@ class UserCapabilities implements Helper
         $attributes = '';
         $protocols = wp_allowed_protocols();
         if (!$filter) {
-            $protocols = array_merge($protocols, ['javascript', 'vbscript', 'data']);
+            // Keep every scheme used in the tag, so a changed URL is noticed when comparing.
+            preg_match_all('/([a-z][a-z0-9+.-]*)\s*:/i', $matches[2], $schemes);
+            $protocols = array_merge($protocols, array_map('strtolower', $schemes[1]));
         }
         foreach (wp_kses_hair($matches[2], $protocols) as $name => $attribute) {
             // Reserved for editor helpers, the editor decodes and parses these values again.
