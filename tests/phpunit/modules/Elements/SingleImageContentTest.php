@@ -55,6 +55,8 @@ class SingleImageContentTest extends WP_UnitTestCase
             '<svg><foreignObject><script/>var x = "</svg>"; var y = \'' . $inner . '\';</script></foreignObject></svg>',
             '<svg><foreignObject><![CDATA[ > <img alt=\' ]]></svg>' . $inner . '\'></foreignObject></svg>',
             '<script></script a=\'</script>' . $inner,
+            '<math><annotation-xml encoding="application/xml"><style><a title=\'</style></math>' . $inner . '\'></a></style></annotation-xml></math>',
+            '<svg><foreignObject><svg><![CDATA[ > </svg></svg>' . $inner . ' ]]></svg></foreignObject></svg>',
             '<img alt=\'' . $inner,
         ];
         foreach ($cases as $content) {

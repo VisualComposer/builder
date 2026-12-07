@@ -309,9 +309,10 @@ class ResizeController extends Container implements Module
     }
 
     /**
-     * End offset of an svg/math element. Its content is never replaced, so this only needs to find the end:
-     * nested svg/math tags are counted, comments and CDATA are skipped, and script and raw text elements (which
-     * HTML integration points like foreignObject can contain) are skipped like in HTML.
+     * End offset of an svg/math element. Its content is never replaced, so this only needs to find the end.
+     * A stack keeps the context of each open svg/math element ("foreign") and HTML integration point ("html",
+     * e.g. foreignObject): CDATA sections only exist in foreign context, script and raw text elements follow the
+     * HTML rules in html context.
      *
      * @param string $html
      * @param int $offset Offset after the start tag
@@ -321,38 +322,36 @@ class ResizeController extends Container implements Module
     protected function getForeignEnd($html, $offset)
     {
         $length = strlen($html);
-        // Open svg/math elements, and open HTML integration points (foreignObject, desc, title, mi, ...).
-        $context = ['depth' => 1, 'html' => 0];
-        while ($context['depth'] > 0 && $offset < $length) {
+        $stack = ['foreign'];
+        while (!empty($stack) && $offset < $length) {
             $start = strpos($html, '<', $offset);
             if ($start === false) {
                 $offset = $length;
                 break;
             }
-            $offset = $this->getForeignTokenEnd($html, $start, $context);
+            $offset = $this->getForeignTokenEnd($html, $start, $stack);
         }
 
         return min($offset, $length);
     }
 
     /**
-     * End offset of one token in svg/math content; updates the svg/math and integration point depths.
-     * Inside an integration point, script and raw text elements follow the HTML rules (also with "/>");
-     * CDATA sections only exist outside them.
+     * End offset of one token in svg/math content; updates the context stack.
      *
      * @param string $html
      * @param int $start
-     * @param array $context
+     * @param array $stack
      *
      * @return int
      */
-    protected function getForeignTokenEnd($html, $start, &$context)
+    protected function getForeignTokenEnd($html, $start, &$stack)
     {
         $length = strlen($html);
+        $context = end($stack);
         $isEndTag = substr($html, $start + 1, 1) === '/';
         $nameStart = $isEndTag ? $start + 2 : $start + 1;
         $end = $start + 1;
-        if (substr($html, $start, 9) === '<![CDATA[' && $context['html'] === 0) {
+        if (substr($html, $start, 9) === '<![CDATA[' && $context === 'foreign') {
             $close = strpos($html, ']]>', $start + 9);
             $end = $close === false ? $length : $close + 3;
         } elseif (substr($html, $start, 4) === '<!--') {
@@ -361,15 +360,8 @@ class ResizeController extends Container implements Module
             $name = strtolower($this->getTagName($html, $nameStart));
             $isSelfClosing = false;
             $end = $this->getTagEnd($html, $nameStart + strlen($name), $isSelfClosing);
-            $integrationPoints = ['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext', 'annotation-xml'];
-            $htmlRawText = array_merge(['script', 'plaintext'], $this->rawTextElements);
-            if (in_array($name, ['svg', 'math'], true)) {
-                $context['depth'] += $this->getDepthChange($isEndTag, $isSelfClosing);
-            } elseif (!$isEndTag && $context['html'] > 0 && in_array($name, $htmlRawText, true)) {
-                $end = $this->getElementEnd($html, $end, $name, true);
-            } elseif (in_array($name, $integrationPoints, true)) {
-                $context['html'] = max(0, $context['html'] + $this->getDepthChange($isEndTag, $isSelfClosing));
-            }
+            $tag = substr($html, $start, $end - $start);
+            $end = $this->updateForeignStack($html, $end, $name, $tag, $isEndTag, $isSelfClosing, $stack);
         } elseif (in_array(substr($html, $start + 1, 1), ['!', '?', '/'], true)) {
             $close = strpos($html, '>', $start);
             $end = $close === false ? $length : $close + 1;
@@ -378,10 +370,53 @@ class ResizeController extends Container implements Module
         return $end;
     }
 
-    protected function getDepthChange($isEndTag, $isSelfClosing)
+    /**
+     * Update the svg/math context stack for a tag; returns the end offset (after raw text content in html context).
+     *
+     * @param string $html
+     * @param int $end Offset after the tag
+     * @param string $name
+     * @param string $tag
+     * @param bool $isEndTag
+     * @param bool $isSelfClosing
+     * @param array $stack
+     *
+     * @return int
+     */
+    protected function updateForeignStack($html, $end, $name, $tag, $isEndTag, $isSelfClosing, &$stack)
     {
-        $change = $isSelfClosing ? 0 : 1;
+        $context = end($stack);
+        $htmlRawText = array_merge(['script', 'plaintext'], $this->rawTextElements);
+        if ($isEndTag) {
+            $closes = $context === 'foreign' ? in_array($name, ['svg', 'math'], true) : $this->isIntegrationPoint($name, '');
+            if ($closes) {
+                array_pop($stack);
+            }
+        } elseif ($context === 'html' && in_array($name, $htmlRawText, true)) {
+            $end = $end < strlen($html) ? $this->getElementEnd($html, $end, $name, true) : $end;
+        } elseif (!$isSelfClosing && in_array($name, ['svg', 'math'], true)) {
+            $stack[] = 'foreign';
+        } elseif (!$isSelfClosing && $context === 'foreign' && $this->isIntegrationPoint($name, $tag)) {
+            $stack[] = 'html';
+        }
 
-        return $isEndTag ? -1 : $change;
+        return $end;
+    }
+
+    /**
+     * HTML integration points in svg/math. annotation-xml only counts with an HTML encoding; an empty $tag
+     * (end tags) skips that check.
+     *
+     * @param string $name
+     * @param string $tag
+     *
+     * @return bool
+     */
+    protected function isIntegrationPoint($name, $tag)
+    {
+        $isAnnotation = $name === 'annotation-xml'
+            && ($tag === '' || preg_match('/\sencoding\s*=\s*(["\']?)\s*(text\/html|application\/xhtml\+xml)\s*\1/i', $tag));
+
+        return $isAnnotation || in_array($name, ['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext'], true);
     }
 }
