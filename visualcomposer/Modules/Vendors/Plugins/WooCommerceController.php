@@ -242,11 +242,22 @@ class WooCommerceController extends Container implements Module
     }
 
     /**
+     * Check if the generic archive header/footer settings apply to the current page.
+     * WooCommerce pages with their own header/footer settings are not treated as archives.
+     *
+     * @param bool $isArchive
+     *
      * @return bool
      */
-    protected function isCategory()
+    protected function isCategory($isArchive)
     {
-        if (is_archive() && is_product_category()) {
+        if (!$isArchive) {
+            return false;
+        }
+        if (is_product_category()) {
+            return false;
+        }
+        if (is_shop() && vchelper('Options')->get('headerFooterSettingsPageType-woocommerce-shop')) {
             return false;
         }
 
