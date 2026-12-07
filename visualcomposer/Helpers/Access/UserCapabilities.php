@@ -432,8 +432,8 @@ class UserCapabilities implements Helper
                 return '';
             }
             // Written like the editor writes it (JSON.stringify), with HTML-relevant characters escaped.
-            $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
-                | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+            $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+            $flags = $flags | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
             $json = wp_json_encode($this->sanitizeUntrustedElements($decoded), $flags);
             if (!$json) {
                 return '';
