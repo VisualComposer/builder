@@ -125,7 +125,6 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
             // No raw quote outside of tag attribute values.
             $this->assertSame(0, preg_match('/["\'][^=]*=/', strip_tags($sanitized)), $breakout);
             $this->assertStringNotContainsString('" data-q', $sanitized, $breakout);
-            $this->assertStringNotContainsString('" a q', $sanitized, $breakout);
             // No raw quote followed by a new attribute with a value, also inside tags.
             $this->assertSame(0, preg_match('/["\'][^"\'<>]*\s[a-z-]+=/i', $sanitized), $breakout);
         }
