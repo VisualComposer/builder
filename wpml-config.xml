@@ -39,6 +39,19 @@
         <custom-field action="copy">_vcv-page-template</custom-field>
         <custom-field action="copy">_vcv-page-template-type</custom-field>
         <custom-field action="copy">_vcv-page-template-stretch</custom-field>
+        <!-- Visual Composer Starter theme page and post options -->
+        <custom-field action="copy">sidebar_position</custom-field>
+        <custom-field action="copy">_sidebar_position</custom-field>
+        <custom-field action="copy">hide_page_title</custom-field>
+        <custom-field action="copy">_hide_page_title</custom-field>
+        <custom-field action="copy">disable_page_header</custom-field>
+        <custom-field action="copy">_disable_page_header</custom-field>
+        <custom-field action="copy">disable_page_footer</custom-field>
+        <custom-field action="copy">_disable_page_footer</custom-field>
+        <custom-field action="copy">disable_post_header</custom-field>
+        <custom-field action="copy">_disable_post_header</custom-field>
+        <custom-field action="copy">disable_post_footer</custom-field>
+        <custom-field action="copy">_disable_post_footer</custom-field>
     </custom-fields>
     <custom-types>
         <custom-type translate="1" display-as-translated="1">vcv_templates</custom-type>
@@ -48,4 +61,19 @@
         <custom-type translate="1" display-as-translated="1">vcv_layouts</custom-type>
         <custom-type translate="1" display-as-translated="1">vcv_popups</custom-type>
     </custom-types>
+    <!-- Visual Composer Starter theme footer social links -->
+    <admin-texts>
+        <key name="theme_mods_visual-composer-starter">
+            <key name="vct_footer_area_social_link_facebook"/>
+            <key name="vct_footer_area_social_link_twitter"/>
+            <key name="vct_footer_area_social_link_linkedin"/>
+            <key name="vct_footer_area_social_link_instagram"/>
+            <key name="vct_footer_area_social_link_pinterest"/>
+            <key name="vct_footer_area_social_link_youtube"/>
+            <key name="vct_footer_area_social_link_vimeo"/>
+            <key name="vct_footer_area_social_link_flickr"/>
+            <key name="vct_footer_area_social_link_github"/>
+            <key name="vct_footer_area_social_link_email"/>
+        </key>
+    </admin-texts>
 </wpml-config>
