@@ -257,13 +257,6 @@ class UserCapabilities implements Helper
      */
     public function sanitizeUntrustedElements($value)
     {
-        if (is_string($value) && $this->hasCodeShortcode($value)) {
-            // Shortcodes that output code are removed, the rest of the value is kept.
-            $value = preg_replace(substr(self::CODE_SHORTCODES, 0, -2) . '[^\]]*\]?/i', '', $value);
-            if ($this->hasCodeShortcode($value)) {
-                return '';
-            }
-        }
         if (is_array($value)) {
             foreach ($value as $key => $item) {
                 $value[ $key ] = $this->sanitizeUntrustedElements($item);
@@ -279,6 +272,35 @@ class UserCapabilities implements Helper
         if (!is_string($value)) {
             return $value;
         }
+        // Checked before and after the other changes, as removing characters can create a shortcode.
+        return $this->removeCodeShortcodes($this->sanitizeUntrustedString($this->removeCodeShortcodes($value)));
+    }
+
+    /**
+     * Remove plugin shortcodes that output code, the rest of the value is kept.
+     * Empty if they can't be removed (e.g. written with character references).
+     *
+     * @param string $value
+     *
+     * @return string
+     */
+    protected function removeCodeShortcodes($value)
+    {
+        if (!$this->hasCodeShortcode($value)) {
+            return $value;
+        }
+        $value = preg_replace(substr(self::CODE_SHORTCODES, 0, -2) . '[^\]]*\]?/i', '', $value);
+
+        return $this->hasCodeShortcode($value) ? '' : $value;
+    }
+
+    /**
+     * @param string $value
+     *
+     * @return string
+     */
+    protected function sanitizeUntrustedString($value)
+    {
         if (strpos($value, '<') !== false) {
             $value = $this->sanitizeUntrustedHtml($value);
             // Shows the same in HTML, but is not evaluated by the editor style compiler.
@@ -435,7 +457,9 @@ class UserCapabilities implements Helper
             if (!is_array($decoded) || !$this->hasPlainKeys($decoded)) {
                 return '';
             }
-            $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+            // Written like the editor writes it (JSON.stringify), with HTML-relevant characters escaped.
+            $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
             $json = wp_json_encode($this->sanitizeUntrustedElements($decoded), $flags);
             if (!$json) {
                 return '';

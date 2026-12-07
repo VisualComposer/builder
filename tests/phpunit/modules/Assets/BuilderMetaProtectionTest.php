@@ -113,6 +113,19 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertFalse($helper->hasCodeShortcode($helper->sanitizeUntrustedElements('[vcvSingleImage src="x" onerror="y"]')));
         $this->assertFalse($helper->hasCodeShortcode($helper->sanitizeUntrustedElements('&#91vcv_widgets key="x"&#93;')));
         $this->assertSame('[vcvUploadUrl]/a.jpg', $helper->sanitizeUntrustedElements('[vcvUploadUrl]/a.jpg'));
+        // Shortcodes created by removing quotes are removed too.
+        foreach (
+            [
+                '[vcv_enco&quot;ded_shortcode]PHNjcmlwdD4=[/vcv_enco&quot;ded_shortcode]',
+                '<p>[vcv_enco"ded_shortcode]PHNjcmlwdD4=[/vcv_enco"ded_shortcode]</p>',
+            ] as $value
+        ) {
+            $this->assertFalse($helper->hasCodeShortcode($helper->sanitizeUntrustedElements($value)), $value);
+        }
+        // Dynamic field markers keep non-ASCII characters and slashes like the editor writes them.
+        $marker = '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"Título","url":"a/b"} -->T'
+            . '<!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
+        $this->assertSame($marker, $helper->sanitizeUntrustedElements($marker));
         // Raw JS is found by the sanitized tag.
         $element = $helper->sanitizeUntrustedElements(['tag' => 'raw&#34;Js', 'rawJs' => 'window.z=1;']);
         $this->assertSame('rawJs', $element['tag']);
