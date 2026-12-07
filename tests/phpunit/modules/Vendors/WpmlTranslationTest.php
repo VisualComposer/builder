@@ -305,6 +305,9 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $value = '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"Tom\'s & Jerry","url":"a/b"} -->'
             . 'Tom\'s<!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
         $this->assertIsString($this->call('getSafeTranslation', [$value]));
+        $value = '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"Say \\"hi\\""} -->'
+            . 'Hi<!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
+        $this->assertIsString($this->call('getSafeTranslation', [$value]));
     }
 
     public function testTrustedTranslatorValuesAreUsed()

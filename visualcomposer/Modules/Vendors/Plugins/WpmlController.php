@@ -342,6 +342,8 @@ class WpmlController extends Container implements Module
                 },
                 $html
             );
+            // A quote in marker JSON is written as \" by the editor and as \u0022 when sanitized.
+            $html = str_replace('\\"', '"', $html);
             $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             // Inline styles are written again with other spacing and without the last semicolon.
             $html = preg_replace('/\s*([:;])\s*/', '$1', $html);
