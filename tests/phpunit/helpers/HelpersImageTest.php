@@ -274,6 +274,7 @@ class HelpersImageTest extends WP_UnitTestCase
             ]
         );
         $this->assertStringContainsString('alt="Tom &amp; Jerry&#039;s"', $output);
+        $this->assertStringContainsString('title="Say &quot;hi&quot;"', $output);
         // Sizes other than 0-4 digits are left to the original shortcode.
         foreach (['-1', '99999', '300px'] as $size) {
             $attributes = 'class="x" data-width="' . $size . '" data-height="1" src="/m.jpg"';
@@ -282,6 +283,5 @@ class HelpersImageTest extends WP_UnitTestCase
         // URL placeholders are kept.
         $output = $helper->parseImage(['', 'class="x" data-width="1" data-height="1" src="[vcvUploadUrl]/a.jpg"']);
         $this->assertStringContainsString('src="[vcvUploadUrl]/a.jpg"', $output);
-        $this->assertStringContainsString('title="Say &quot;hi&quot;"', $output);
     }
 }
