@@ -355,7 +355,8 @@ class WpmlController extends Container implements Module
     }
 
     /**
-     * Image alt, title and caption values are placed into HTML attributes by the editor.
+     * Image alt, title and caption values (elements.<id>.<attribute>.urls.<n>.<key>)
+     * are placed into HTML attributes by the editor.
      *
      * @param string $path
      *
@@ -364,8 +365,11 @@ class WpmlController extends Container implements Module
     protected function isAttributeText($path)
     {
         $parts = explode('.', $path);
+        $count = count($parts);
 
-        return count($parts) > 3 && in_array(end($parts), ['alt', 'title', 'caption'], true);
+        return $count > 4
+            && $parts[ $count - 3 ] === 'urls'
+            && in_array($parts[ $count - 1 ], ['alt', 'title', 'caption'], true);
     }
 
     /**

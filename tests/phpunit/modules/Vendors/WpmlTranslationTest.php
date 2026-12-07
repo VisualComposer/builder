@@ -143,6 +143,20 @@ class WpmlTranslationTest extends WP_UnitTestCase
         }
     }
 
+    public function testLinkTitleIsNotImageText()
+    {
+        $pageContent = [
+            'elements' => [
+                'b1' => ['id' => 'b1', 'tag' => 'basicButton', 'buttonUrl' => ['url' => 'https://example.test', 'title' => 'Go']],
+            ],
+        ];
+        $result = $this->call(
+            'insertTranslatedElementsToVcvPageContent',
+            [$pageContent, [$this->field('b1.buttonUrl.title', 'Dijo "hola"')], false]
+        );
+        $this->assertSame('Dijo "hola"', $result['elements']['b1']['buttonUrl']['title']);
+    }
+
     public function testRawJsIsNotSentToTranslation()
     {
         $paths = $this->call('getTranslatablePaths', [$this->pageContent()]);
