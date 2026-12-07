@@ -266,33 +266,44 @@ class UserCapabilities implements Helper
         if (!is_string($value)) {
             return $value;
         }
-        // Browsers ignore leading whitespace and control characters, and tabs/new lines inside the scheme.
-        $scheme = strtolower(str_replace(["\t", "\n", "\r"], '', ltrim($value, "\x00..\x20")));
-        if (preg_match('/^(javascript:|vbscript:|data:[\x00-\x20]*(text\/html|image\/svg))/', $scheme)) {
-            return '';
-        }
-        // Style values are processed by the editor style compiler, which evaluates resolve().
-        if (stripos($value, 'resolve(') !== false) {
-            return '';
-        }
         if (strpos($value, '<') !== false) {
-            return $this->sanitizeUntrustedHtml($value);
+            $value = $this->sanitizeUntrustedHtml($value);
+            // Shows the same in HTML, but is not evaluated by the editor style compiler.
+            $value = str_replace('resolve(', 'resolve&#40;', $value);
+
+            return $this->isScriptUrl($value) ? '' : $value;
         }
         // Quote entities, also without the closing semicolon, are treated as quotes.
-        $quoteEntities = '/&(quot|apos|#0*3[49]|#x0*2[27]);?/i';
-        if (preg_match($quoteEntities, $value)) {
-            $value = preg_replace($quoteEntities, '', $value);
-        }
-        // URLs are placed into attributes of editor markup.
+        $value = preg_replace('/&(quot|apos|#0*3[49]|#x0*2[27]);?/i', '', $value);
         if (preg_match('/^\s*(https?:)?\/\//i', $value)) {
-            return str_replace("'", '%27', esc_url_raw(trim($value)));
+            // URLs are placed into attributes of editor markup.
+            $value = str_replace("'", '%27', esc_url_raw(trim($value)));
+        } elseif (preg_match(self::ATTRIBUTE_BREAKOUT, $value)) {
+            // Plain values must not close an attribute and start another one.
+            $value = str_replace(['"', "'", '`'], '', $value);
         }
-        // Plain values must not close an attribute and start another one, also not after entity decoding.
-        if (preg_match(self::ATTRIBUTE_BREAKOUT, $value)) {
-            return str_replace(['"', "'", '`'], '', $value);
+        // Checked last, on the final value.
+        if ($this->isScriptUrl($value)) {
+            return '';
         }
 
-        return $value;
+        // The editor style compiler evaluates values that contain "resolve(".
+        return str_replace('resolve(', 'resolve (', $value);
+    }
+
+    /**
+     * Check if a value starts with a script URL scheme.
+     *
+     * @param string $value
+     *
+     * @return bool
+     */
+    protected function isScriptUrl($value)
+    {
+        // Browsers ignore leading whitespace and control characters, and tabs/new lines inside the scheme.
+        $scheme = strtolower(str_replace(["\t", "\n", "\r"], '', ltrim($value, "\x00..\x20")));
+
+        return (bool)preg_match('/^(javascript:|vbscript:|data:[\x00-\x20]*(text\/html|image\/svg))/', $scheme);
     }
 
     /**
@@ -337,6 +348,10 @@ class UserCapabilities implements Helper
         }
         $attributes = '';
         foreach (wp_kses_hair($matches[2], wp_allowed_protocols()) as $name => $attribute) {
+            // Reserved for editor helpers, the editor decodes and parses these values again.
+            if (stripos($name, 'data-vcvs-') === 0) {
+                continue;
+            }
             if ($attribute['vless'] === 'y') {
                 $attributes .= ' ' . $name;
             } else {
