@@ -86,6 +86,41 @@ class Controller extends Container implements Module
     }
 
     /**
+     * Remove Raw JS code and filter Raw HTML code of elements in page data
+     * that was saved by a user without the unfiltered_html capability.
+     *
+     * @param string $data
+     *
+     * @return string
+     */
+    protected function sanitizeUntrustedContentData($data)
+    {
+        if (!is_string($data)) {
+            return '';
+        }
+        $decoded = json_decode(rawurldecode($data), true);
+        if (!is_array($decoded)) {
+            return '';
+        }
+        if (empty($decoded['elements']) || !is_array($decoded['elements'])) {
+            return $data;
+        }
+        foreach ($decoded['elements'] as $id => $element) {
+            if (!is_array($element) || !isset($element['tag'])) {
+                continue;
+            }
+            if ($element['tag'] === 'rawJs' && isset($element['rawJs'])) {
+                $decoded['elements'][$id]['rawJs'] = '';
+            } elseif ($element['tag'] === 'rawHtml' && isset($element['rawHtml'])) {
+                $decoded['elements'][$id]['rawHtml'] = is_string($element['rawHtml'])
+                    ? wp_kses_post($element['rawHtml']) : '';
+            }
+        }
+
+        return rawurlencode(wp_json_encode($decoded));
+    }
+
+    /**
      * @param $sourceId
      *
      * @return array
@@ -150,6 +185,9 @@ class Controller extends Container implements Module
         $data = '';
         if ($post) {
             $data = $this->getContentData($sourceId, $post);
+            if (!empty($data) && !vchelper('AccessUserCapabilities')->isCurrentContentTrusted($sourceId)) {
+                $data = $this->sanitizeUntrustedContentData($data);
+            }
             // @codingStandardsIgnoreLine
             $response['post_content'] = $post->post_content;
             $responseExtra = $filterHelper->fire(
