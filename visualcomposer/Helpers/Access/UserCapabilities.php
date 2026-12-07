@@ -321,12 +321,12 @@ class UserCapabilities implements Helper
         // Comments are not needed in element data, their content is not checked below.
         $value = preg_replace('/<!--.*?(-->|$)/s', '', $value);
 
-        return $this->rewriteHtml($value);
+        return $this->writeHtml($value, true);
     }
 
     /**
-     * Write HTML the way untrusted HTML is written after filtering, without filtering it:
-     * quotes in text as entities, attributes double-quoted with escaped values.
+     * Write HTML the way untrusted HTML is written after filtering, without removing anything:
+     * quotes in text as entities, all attributes double-quoted with escaped values, any URL scheme kept.
      * Used to tell if filtering removed something or only changed how the HTML is written.
      *
      * @param string $value
@@ -335,6 +335,17 @@ class UserCapabilities implements Helper
      */
     public function rewriteHtml($value)
     {
+        return $this->writeHtml($value, false);
+    }
+
+    /**
+     * @param string $value
+     * @param bool $filter Remove reserved attributes and unsafe URL schemes.
+     *
+     * @return string
+     */
+    protected function writeHtml($value, $filter)
+    {
         $parts = preg_split('/(<[^>]*>)/', $value, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($parts as $index => $part) {
             if ($index % 2 === 0) {
@@ -342,7 +353,7 @@ class UserCapabilities implements Helper
                 $parts[ $index ] = str_replace(['"', "'", '`'], ['&quot;', '&#039;', '&#096;'], $part);
             } else {
                 // Tag: attribute values with escaped quotes.
-                $parts[ $index ] = $this->escapeTagAttributes($part);
+                $parts[ $index ] = $this->escapeTagAttributes($part, $filter);
             }
         }
 
@@ -353,18 +364,23 @@ class UserCapabilities implements Helper
      * Write the attributes of a tag again, each value in double quotes with escaped quotes.
      *
      * @param string $tag
+     * @param bool $filter Remove reserved attributes and unsafe URL schemes.
      *
      * @return string
      */
-    protected function escapeTagAttributes($tag)
+    protected function escapeTagAttributes($tag, $filter = true)
     {
         if (!preg_match('/^<([a-zA-Z][^\s\/>]*)(.*?)(\/?)>$/s', $tag, $matches)) {
             return $tag;
         }
         $attributes = '';
-        foreach (wp_kses_hair($matches[2], wp_allowed_protocols()) as $name => $attribute) {
+        $protocols = wp_allowed_protocols();
+        if (!$filter) {
+            $protocols = array_merge($protocols, ['javascript', 'vbscript', 'data']);
+        }
+        foreach (wp_kses_hair($matches[2], $protocols) as $name => $attribute) {
             // Reserved for editor helpers, the editor decodes and parses these values again.
-            if (stripos($name, 'data-vcvs-') === 0) {
+            if ($filter && stripos($name, 'data-vcvs-') === 0) {
                 continue;
             }
             if ($attribute['vless'] === 'y') {

@@ -158,6 +158,15 @@ class WpmlTranslationTest extends WP_UnitTestCase
 
         $this->assertSame('<p class="a">Hola</p>', $result['elements']['h2']['rawHtml']);
         $this->assertSame('<br />Hola', $result['elements']['t1']['output']);
+
+        // Removed attributes and URL schemes still keep the original.
+        $elements = [
+            $this->field('h2.rawHtml', '<div data-vcvs-html="content">Hola</div>'),
+            $this->field('t1.output', '<a href="javascript:window.z=1">Hola</a>'),
+        ];
+        $result = $this->call('insertTranslatedElementsToVcvPageContent', [$this->pageContent(), $elements, false]);
+        $this->assertSame($this->pageContent()['elements']['h2']['rawHtml'], $result['elements']['h2']['rawHtml']);
+        $this->assertSame($this->pageContent()['elements']['t1']['output'], $result['elements']['t1']['output']);
     }
 
     public function testTranslatorTrustBranches()
