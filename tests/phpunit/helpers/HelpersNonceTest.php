@@ -78,6 +78,35 @@ class HelpersNonceTest extends WP_UnitTestCase
 
         $requestHelper->setData(['vcv-editable' => '1', 'vcv-source-id' => $postId, 'vcv-nonce' => $ownNonce]);
         $this->assertFalse($frontendHelper->isPageEditable());
+
+        // Valid nonce, but the user can no longer edit the post.
+        wp_update_post(['ID' => $ownPostId, 'post_author' => 1]);
+        $requestHelper->setData(['vcv-editable' => '1', 'vcv-source-id' => $ownPostId, 'vcv-nonce' => $ownNonce]);
+        $this->assertTrue($nonceHelper->verifyPageEditable($ownNonce, $ownPostId));
+        $this->assertFalse($frontendHelper->isPageEditable());
+    }
+
+    public function testPageEditableLeavesSecondaryQueriesAlone()
+    {
+        $nonceHelper = vchelper('Nonce');
+        $requestHelper = vchelper('Request');
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        $ownPostId = $this->factory->post->create(['post_author' => $contributorId, 'post_status' => 'draft']);
+        $otherDraftId = $this->factory->post->create(
+            ['post_author' => 1, 'post_status' => 'draft', 'post_title' => 'other draft']
+        );
+
+        wp_set_current_user($contributorId);
+        $requestHelper->setData(
+            [
+                'vcv-editable' => '1',
+                'vcv-source-id' => $ownPostId,
+                'vcv-nonce' => $nonceHelper->pageEditable($ownPostId),
+            ]
+        );
+        $query = new WP_Query(['post_type' => 'post', 'posts_per_page' => -1, 'fields' => 'ids']);
+
+        $this->assertNotContains($otherDraftId, $query->posts);
     }
 
     public function testPasswordProtectedPostStaysProtected()
