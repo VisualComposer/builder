@@ -63,14 +63,14 @@ class JsEnqueueController extends Container implements Module
     protected function migrateSourceJs()
     {
         $sourceId = get_the_ID();
-        if (!$sourceId || defined('VCV_AJAX_REQUEST_CALL')) {
+        if (!$sourceId) {
             return;
         }
         $localJs = get_post_meta($sourceId, 'vcv-settingsLocalJs', true);
         if (empty($localJs)) {
             return;
         }
-        if (is_string($localJs) && vchelper('AccessUserCapabilities')->isCurrentContentTrusted($sourceId)) {
+        if (is_string($localJs) && vchelper('AccessUserCapabilities')->isContentAuthorTrusted($sourceId)) {
             $localJs = '<script type="text/javascript">' . $localJs . '</script>';
             // The value is checked against the post author above, not against the current visitor.
             $keepValue = function () use ($localJs) {

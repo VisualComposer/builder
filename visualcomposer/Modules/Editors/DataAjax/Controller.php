@@ -103,13 +103,6 @@ class Controller extends Container implements Module
         if (!is_array($decoded)) {
             return '';
         }
-        if (isset($decoded['elements']) && is_array($decoded['elements'])) {
-            foreach ($decoded['elements'] as $id => $element) {
-                if (is_array($element) && isset($element['tag']) && $element['tag'] === 'rawJs') {
-                    $decoded['elements'][$id]['rawJs'] = '';
-                }
-            }
-        }
         $decoded = $this->sanitizeUntrustedValue($decoded);
 
         return rawurlencode(wp_json_encode($decoded));
@@ -123,6 +116,10 @@ class Controller extends Container implements Module
     protected function sanitizeUntrustedValue($value)
     {
         if (is_array($value)) {
+            // Raw JS element, also when nested in another element's attributes.
+            if (isset($value['tag'], $value['rawJs']) && $value['tag'] === 'rawJs') {
+                $value['rawJs'] = '';
+            }
             foreach ($value as $key => $item) {
                 $value[ $key ] = $this->sanitizeUntrustedValue($item);
             }
@@ -132,8 +129,9 @@ class Controller extends Container implements Module
         if (!is_string($value)) {
             return $value;
         }
-        $scheme = strtolower(preg_replace('/[\x00-\x20]+/', '', substr($value, 0, 64)));
-        if (preg_match('/^(javascript|vbscript|data:text\/html|data:image\/svg)/', $scheme)) {
+        // Browsers ignore leading whitespace and control characters, and tabs/new lines inside the scheme.
+        $scheme = strtolower(str_replace(["\t", "\n", "\r"], '', ltrim($value, "\x00..\x20")));
+        if (preg_match('/^(javascript:|vbscript:|data:[\x00-\x20]*(text\/html|image\/svg))/', $scheme)) {
             return '';
         }
         // Style values are processed by the editor style compiler, which evaluates resolve().

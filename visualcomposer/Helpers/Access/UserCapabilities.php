@@ -108,6 +108,20 @@ class UserCapabilities implements Helper
         if ($postId === null) {
             $postId = vchelper('Frontend')->getCurrentBlockId();
         }
+
+        return $this->isContentAuthorTrusted($postId);
+    }
+
+    /**
+     * Check if the post (or the parent post of a revision) author and last editor
+     * have the unfiltered_html capability.
+     *
+     * @param int $postId
+     *
+     * @return bool
+     */
+    public function isContentAuthorTrusted($postId)
+    {
         $post = $postId ? get_post($postId) : null;
         if (!$post) {
             return false;

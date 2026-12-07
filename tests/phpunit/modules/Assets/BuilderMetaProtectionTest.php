@@ -62,8 +62,7 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         update_post_meta($postId, 'vcv-settingsLocalJs', 'window.trusted=1;');
 
         // Migration runs while a visitor views the post.
-        // Another test may define VCV_AJAX_REQUEST_CALL, then the trust check needs a trusted viewer.
-        wp_set_current_user(defined('VCV_AJAX_REQUEST_CALL') ? 1 : 0);
+        wp_set_current_user(0);
         $this->migrate($postId);
 
         $this->assertEmpty(get_post_meta($postId, 'vcv-settingsLocalJs', true));
@@ -89,6 +88,9 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('onerror', $elements['text2']['output']);
         $this->assertSame('', $elements['link1']['link']['url']);
         $this->assertSame('', $elements['button1']['color']);
+        $this->assertSame('', $elements['hero1']['button']['rawJs']);
+        $this->assertSame('JavaScript tutorial', $elements['hero1']['title']);
+        $this->assertSame('', $elements['link2']['link']['url']);
     }
 
     public function testEditorDataSavedByTrustedUserIsUnchanged()
@@ -168,6 +170,13 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
                             'output' => '<p>img<img src="x" onerror="window.z=1"></p>',
                         ],
                         'button1' => ['id' => 'button1', 'tag' => 'basicButton', 'color' => 'resolve(window.z=1)'],
+                        'hero1' => [
+                            'id' => 'hero1',
+                            'tag' => 'heroSection',
+                            'button' => ['tag' => 'rawJs', 'rawJs' => 'window.nested=1;'],
+                            'title' => 'JavaScript tutorial',
+                        ],
+                        'link2' => ['id' => 'link2', 'tag' => 'basicButton', 'link' => ['url' => str_repeat(' ', 80) . 'javascript:window.z=1']],
                         'link1' => [
                             'id' => 'link1',
                             'tag' => 'basicButton',
