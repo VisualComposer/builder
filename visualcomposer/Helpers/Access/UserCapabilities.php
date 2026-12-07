@@ -12,6 +12,11 @@ use VisualComposer\Framework\Illuminate\Support\Helper;
 
 class UserCapabilities implements Helper
 {
+    /**
+     * A quote followed by an attribute name and "=", e.g. `x" onclick=` or `x"/onclick=`.
+     */
+    const ATTRIBUTE_BREAKOUT = '/["\'`][\s\/]*[^\s"\'`>\/=<]+\s*=/';
+
     protected static $prefixedCapabilities = [];
 
     public function canEdit($sourceId)
@@ -271,18 +276,52 @@ class UserCapabilities implements Helper
             return '';
         }
         if (strpos($value, '<') !== false) {
-            return wp_kses_post($value);
+            return $this->sanitizeUntrustedHtml($value);
         }
         // URLs are placed into attributes of editor markup.
         if (preg_match('/^\s*(https?:)?\/\//i', $value)) {
-            return esc_url_raw(trim($value));
+            return str_replace("'", '%27', esc_url_raw(trim($value)));
         }
-        // Plain values must not close an attribute and add another one (e.g. an event handler).
-        if (preg_match('/["\'`][^"\'`]*?\s(on[a-z]+|style|src|href)\s*=/i', $value)) {
+        // Plain values must not close an attribute and start another one.
+        if (preg_match(self::ATTRIBUTE_BREAKOUT, $value)) {
             return str_replace(['"', "'", '`'], '', $value);
         }
 
         return $value;
+    }
+
+    /**
+     * Filter untrusted HTML and make sure it can't break out of an attribute it is placed in:
+     * attribute values are written again with escaped quotes and quotes in text
+     * that look like the start of an attribute are encoded.
+     *
+     * @param string $value
+     *
+     * @return string
+     */
+    protected function sanitizeUntrustedHtml($value)
+    {
+        $value = wp_kses_post($value);
+        if (class_exists('WP_HTML_Tag_Processor')) {
+            $processor = new \WP_HTML_Tag_Processor($value);
+            while ($processor->next_tag()) {
+                foreach ((array)$processor->get_attribute_names_with_prefix('') as $name) {
+                    $attributeValue = $processor->get_attribute($name);
+                    if (is_string($attributeValue)) {
+                        $processor->set_attribute($name, $attributeValue);
+                    }
+                }
+            }
+            $value = $processor->get_updated_html();
+        }
+        $parts = preg_split('/(<[^>]*>)/', $value, -1, PREG_SPLIT_DELIM_CAPTURE);
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 0 && preg_match(self::ATTRIBUTE_BREAKOUT, $part)) {
+                $parts[ $index ] = str_replace(['"', "'", '`'], ['&quot;', '&#039;', '&#096;'], $part);
+            }
+        }
+
+        return implode('', $parts);
     }
 
     /**

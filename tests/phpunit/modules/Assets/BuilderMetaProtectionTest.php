@@ -102,7 +102,38 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('"', $value['image']);
         $this->assertStringNotContainsString('"', $value['title']);
         $this->assertSame('He said "hi"', $helper->sanitizeUntrustedElements('He said "hi"'));
+        foreach (
+            [
+                'img.png" data-q="1"<b>x</b>',
+                "<b title='a\" data-q=1'>t</b>",
+                'x"data-q="1',
+                'x"/data-q="1',
+                "https://youtu.be/abc'data-q='1",
+            ] as $breakout
+        ) {
+            $sanitized = $helper->sanitizeUntrustedElements($breakout);
+            $this->assertSame(0, preg_match('/["\'][\s\/]*[a-z-]+\s*=/i', strip_tags($sanitized)), $breakout);
+            $this->assertStringNotContainsString('" data-q', $sanitized, $breakout);
+        }
+        $this->assertSame(
+            '<p class="a" id="b">Hello &amp; "friends"</p>',
+            $helper->sanitizeUntrustedElements('<p class="a" id="b">Hello &amp; "friends"</p>')
+        );
         $this->assertSame('https://example.test/a.jpg', $helper->sanitizeUntrustedElements('https://example.test/a.jpg'));
+    }
+
+    public function testTemplateSaveRequiresUnfilteredHtml()
+    {
+        $userId = $this->factory->user->create(['role' => 'author']);
+        get_role('author')->add_cap('vcv_access_rules__editor_content_user_templates_management');
+        wp_set_current_user($userId);
+        $controller = vcapp(\VisualComposer\Modules\Editors\Templates\Controller::class);
+        $method = new ReflectionMethod($controller, 'call');
+        $method->setAccessible(true);
+        $result = $method->invoke($controller, 'create', ['type' => 'custom']);
+        get_role('author')->remove_cap('vcv_access_rules__editor_content_user_templates_management');
+
+        $this->assertFalse($result);
     }
 
     public function testUntrustedTemplateElementsAreSanitized()
