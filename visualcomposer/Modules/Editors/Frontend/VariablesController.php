@@ -62,7 +62,7 @@ class VariablesController extends Container implements Module
         ];
         $variables[] = [
             'key' => 'vcvPageEditableNonce',
-            'value' => $nonceHelper->pageEditable(),
+            'value' => $nonceHelper->pageEditable(isset($payload['sourceId']) ? $payload['sourceId'] : null),
             'type' => 'variable',
         ];
         $variables[] = [
