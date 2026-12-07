@@ -323,7 +323,15 @@ class WpmlController extends Container implements Module
     protected function getSafeTranslation($value)
     {
         // Plugin shortcodes (e.g. vcv_encoded_shortcode, vcv_widgets) render code, they can't come from a translation.
-        if (!is_string($value) || preg_match('/\[\s*\/?\s*vcv_/i', $value)) {
+        if (!is_string($value)) {
+            return null;
+        }
+        // Also after entity decoding, as the editor decodes entities when it parses the HTML.
+        $decodedValue = $value;
+        for ($i = 0; $i < 3; $i++) {
+            $decodedValue = html_entity_decode($decodedValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        if (preg_match('/\[\s*\/?\s*vcv_/i', $decodedValue)) {
             return null;
         }
         $userCapabilitiesHelper = vchelper('AccessUserCapabilities');

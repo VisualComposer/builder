@@ -177,6 +177,9 @@ class WpmlTranslationTest extends WP_UnitTestCase
                 '<a href="custom&#58;target">Hola</a>',
                 '[vcv_encoded_shortcode]PHNjcmlwdD53aW5kb3cuej0xPC9zY3JpcHQ+[/vcv_encoded_shortcode]',
                 '<p>Hola [vcv_widgets key="x"]</p>',
+                '&#91;vcv_encoded_shortcode&#93;PHNjcmlwdD4=&#91;/vcv_encoded_shortcode&#93;',
+                '<p>&lsqb;&#x76;cv_widgets key="x"&rsqb;</p>',
+                '&amp;#91;vcv_encoded_shortcode]x',
             ] as $translation
         ) {
             $elements = [$this->field('h2.rawHtml', $translation), $this->field('t1.output', $translation)];
