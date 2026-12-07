@@ -131,6 +131,11 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
             ['tag' => 'textBlock', 'extraDataAttributes' => 'data-a="1" onclick="window.z=1" href="javascript:x" data-b="2"']
         );
         $this->assertSame('data-a="1" data-b="2"', $element['extraDataAttributes']);
+        // Names are checked the way the editor normalizes them.
+        $element = $helper->sanitizeUntrustedElements(
+            ['tag' => 'textBlock', 'extraDataAttributes' => 'is="x-probe" on.mouseover="window.z=1" O_N-click="x" data-c="3"']
+        );
+        $this->assertSame('data-c="3"', $element['extraDataAttributes']);
         // Raw JS is found by the sanitized tag.
         $element = $helper->sanitizeUntrustedElements(['tag' => 'raw&#34;Js', 'rawJs' => 'window.z=1;']);
         $this->assertSame('rawJs', $element['tag']);
