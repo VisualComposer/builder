@@ -118,6 +118,11 @@ class WpmlController extends Container implements Module
             100,
             2
         );
+        /** @see WpmlController::addRawHtmlTranslatableAttribute */
+        $this->addFilter(
+            'vcv:helpers:localizations:i18n:element:attributes:rawHtml',
+            'addRawHtmlTranslatableAttribute'
+        );
         /** @see WpmlController::overrideLayoutWithTranslation */
         $this->addFilter(
             'vcv:addons:themeBuilder:getLayoutId',
@@ -235,29 +240,208 @@ class WpmlController extends Container implements Module
             return $translatedPostId;
         }
 
+        $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
         // @codingStandardsIgnoreLine
-        $pageContent = get_post_meta($job->original_doc_id, VCV_PREFIX . 'pageContent', true);
-        $pageContent = json_decode(rawurldecode($pageContent), true);
+        $originalId = $job->original_doc_id;
+        $originalPageContent = get_post_meta($originalId, VCV_PREFIX . 'pageContent', true);
+        $isTrustedOriginal = $userCapabilitiesHelper->isPageContentTrusted($originalId, $originalPageContent);
+        $pageContent = json_decode(rawurldecode($originalPageContent), true);
+        if (!is_array($pageContent) || !isset($pageContent['elements']) || !is_array($pageContent['elements'])) {
+            return $translatedPostId;
+        }
 
-        $pageContent = $this->insertTranslatedElementsToVcvPageContent($pageContent, $job->elements);
+        $pageContent = $this->insertTranslatedElementsToVcvPageContent(
+            $pageContent,
+            $job->elements,
+            $this->isTrustedTranslator($job)
+        );
+        if (!$isTrustedOriginal) {
+            $pageContent = $userCapabilitiesHelper->sanitizeUntrustedElements($pageContent);
+        }
 
         $pageContent = rawurlencode(wp_json_encode($pageContent));
         update_post_meta($translatedPostId, VCV_PREFIX . 'pageContent', $pageContent);
+
+        // Translated values were checked, so the translation is as trusted as the original.
+        if ($isTrustedOriginal) {
+            $userCapabilitiesHelper->markPageContentTrusted($translatedPostId);
+        } else {
+            $userCapabilitiesHelper->unmarkPageContentTrusted($translatedPostId);
+        }
 
         return $translatedPostId;
     }
 
     /**
+     * Check if the translation job was done by a user with the unfiltered_html capability.
+     *
+     * @param object $job
+     *
+     * @return bool
+     */
+    protected function isTrustedTranslator($job)
+    {
+        // @codingStandardsIgnoreLine
+        $translatorId = isset($job->translator_id) ? (int)$job->translator_id : 0;
+        if (!$translatorId || !user_can($translatorId, 'unfiltered_html')) {
+            return false;
+        }
+        // The job may be completed by someone else than the assigned translator.
+        $currentUserId = get_current_user_id();
+
+        return !$currentUserId || $currentUserId === $translatorId || current_user_can('unfiltered_html');
+    }
+
+    /**
+     * Send the Raw HTML element code to translation.
+     *
+     * @param array $attributes
+     *
+     * @return array
+     */
+    protected function addRawHtmlTranslatableAttribute($attributes)
+    {
+        if (!is_array($attributes)) {
+            $attributes = [];
+        }
+        if (!in_array('rawHtml', $attributes, true)) {
+            $attributes[] = 'rawHtml';
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Get the value to save from a translator without the unfiltered_html capability.
+     * The sanitized value is used when sanitizing only changed how the value is written,
+     * null is returned when it would remove something, then the original value is kept.
+     *
+     * @param mixed $value
+     *
+     * @return string|null
+     */
+    protected function getSafeTranslation($value)
+    {
+        $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
+        // Plugin shortcodes that output code (also written with character references) can't come from a translation.
+        if (!is_string($value) || $userCapabilitiesHelper->hasCodeShortcode($value)) {
+            return null;
+        }
+        $sanitized = $userCapabilitiesHelper->sanitizeUntrustedElements($value);
+        if ($sanitized === $value) {
+            return $value;
+        }
+        // Compare with the value written the same way, so only removed content counts.
+        $expected = strpos($value, '<') !== false ? $userCapabilitiesHelper->rewriteHtml($value) : $value;
+        $decode = function ($html) {
+            // Dynamic field marker JSON escapes HTML-relevant characters as \uXXXX.
+            $html = preg_replace_callback(
+                '/\\\\u([0-9a-fA-F]{4})/',
+                function ($matches) {
+                    return html_entity_decode('&#x' . $matches[1] . ';', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                },
+                $html
+            );
+            // A quote in marker JSON is written as \" by the editor and as \u0022 when sanitized.
+            $html = str_replace('\\"', '"', $html);
+            $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            // Inline styles are written again with other spacing and without the last semicolon.
+            $html = preg_replace('/\s*([:;])\s*/', '$1', $html);
+
+            return preg_replace('/;(?=["\'])/', '', $html);
+        };
+
+        return $decode($sanitized) === $decode($expected) ? $sanitized : null;
+    }
+
+    /**
+     * Image alt, title and caption values are placed into HTML attributes by the editor.
+     *
+     * @param string $path
+     *
+     * @return bool
+     */
+    protected function isAttributeText($path)
+    {
+        $parts = explode('.', $path);
+
+        return count($parts) > 3 && in_array(end($parts), ['alt', 'title', 'caption'], true);
+    }
+
+    /**
+     * Check that a value is plain text without markup or double quotes (the editor writes it in double-quoted
+     * attributes), also after decoding character references.
+     *
+     * @param mixed $value
+     *
+     * @return bool
+     */
+    protected function isPlainText($value)
+    {
+        if (!is_string($value)) {
+            return false;
+        }
+        $decoded = $value;
+        for ($i = 0; $i < 3; $i++) {
+            $decoded = preg_replace_callback(
+                '/&#(x[0-9a-f]+|[0-9]+);?/i',
+                function ($matches) {
+                    $isHex = strtolower($matches[1][0]) === 'x';
+                    $code = $isHex ? hexdec(substr($matches[1], 1)) : (int)$matches[1];
+
+                    if ($code <= 0 || $code >= 0x110000) {
+                        return '';
+                    }
+
+                    return html_entity_decode('&#' . $code . ';', ENT_QUOTES, 'UTF-8');
+                },
+                $decoded
+            );
+            $decoded = html_entity_decode($decoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        return !preg_match('/[<>"`]/', $decoded);
+    }
+
+    /**
+     * Get the paths of the attributes that are sent to translation.
+     *
+     * @param array $pageContent
+     *
+     * @return array
+     */
+    protected function getTranslatablePaths($pageContent)
+    {
+        $paths = [];
+        foreach ($pageContent['elements'] as $elementId => $valueElement) {
+            if (!is_array($valueElement)) {
+                continue;
+            }
+            foreach ($this->getElementTranslation($valueElement, [$elementId]) as $translation) {
+                $paths[ 'elements.' . implode('.', $translation['path']) ] = true;
+            }
+        }
+
+        return $paths;
+    }
+
+    /**
      * Insert translated elements to vcv-pageContent.
+     *
+     * Values from a translator without the unfiltered_html capability are used only if they are safe,
+     * otherwise the original value is kept.
      *
      * @param string $pageContent
      * @param array $elements
+     * @param bool $isTrustedTranslator
      *
      * @return string
      */
-    protected function insertTranslatedElementsToVcvPageContent($pageContent, $elements)
+    protected function insertTranslatedElementsToVcvPageContent($pageContent, $elements, $isTrustedTranslator = false)
     {
         $dataHelper = vchelper('Data');
+        // Only attributes that were sent to translation can be changed.
+        $translatablePaths = $this->getTranslatablePaths($pageContent);
 
         foreach ($elements as $field) {
             // @codingStandardsIgnoreLine
@@ -279,8 +463,18 @@ class WpmlController extends Container implements Module
                     0,
                     -2
                 );
+                if (!isset($translatablePaths[ $path ])) {
+                    continue;
+                }
                 // @codingStandardsIgnoreLine
                 $value = base64_decode($field->field_data_translated);
+                if (!$isTrustedTranslator) {
+                    $isRejected = $this->isAttributeText($path) && !$this->isPlainText($value);
+                    $value = $isRejected ? null : $this->getSafeTranslation($value);
+                }
+                if (!is_string($value)) {
+                    continue;
+                }
 
                 $dataHelper->set($pageContent, $path, $value);
             }
@@ -333,7 +527,8 @@ class WpmlController extends Container implements Module
     {
         $translations = [];
         foreach ($element as $attributeKey => $attributeValue) {
-            $translatableAttributes = $this->localizationsHelper->getTranslatableAttributes($element);
+            $localizationsHelper = $this->localizationsHelper ? $this->localizationsHelper : vchelper('Localizations');
+            $translatableAttributes = $localizationsHelper->getTranslatableAttributes($element);
 
             $path = $initialPath;
             $path[] = $attributeKey;
