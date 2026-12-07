@@ -87,8 +87,8 @@ class Controller extends Container implements Module
 
     /**
      * Sanitize page data (editor data) that was not saved by a user with the unfiltered_html capability:
-     * Raw JS code is removed, HTML in element attributes goes through wp_kses_post
-     * and script URLs are removed.
+     * Raw JS code is removed, HTML in element attributes goes through wp_kses_post,
+     * script URLs and style expressions are removed.
      *
      * @param string $data
      *
@@ -132,7 +132,12 @@ class Controller extends Container implements Module
         if (!is_string($value)) {
             return $value;
         }
-        if (preg_match('/^[\x00-\x20]*(javascript|vbscript|data)\s*:/i', $value)) {
+        $scheme = strtolower(preg_replace('/[\x00-\x20]+/', '', substr($value, 0, 64)));
+        if (preg_match('/^(javascript|vbscript|data:text\/html|data:image\/svg)/', $scheme)) {
+            return '';
+        }
+        // Style values are processed by the editor style compiler, which evaluates resolve().
+        if (stripos($value, 'resolve(') !== false) {
             return '';
         }
         if (strpos($value, '<') !== false) {

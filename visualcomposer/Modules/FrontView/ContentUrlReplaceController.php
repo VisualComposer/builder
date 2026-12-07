@@ -195,7 +195,7 @@ class ContentUrlReplaceController extends Container implements Module
                 $encodedPageContent = wp_json_encode($decodedPageContent);
                 $encodedPageContent = rawurlencode($encodedPageContent);
                 $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
-                $wasTrusted = $userCapabilitiesHelper->isPageContentTrusted($sourceId, $pageContent);
+                $wasTrusted = $userCapabilitiesHelper->hasTrustedPageContentMark($sourceId, $pageContent);
                 update_post_meta($sourceId, VCV_PREFIX . 'pageContent', $encodedPageContent);
                 if ($wasTrusted) {
                     $userCapabilitiesHelper->markPageContentTrusted($sourceId);

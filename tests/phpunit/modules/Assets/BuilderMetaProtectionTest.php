@@ -88,6 +88,7 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertSame('<p>text</p>', $elements['text1']['output']);
         $this->assertStringNotContainsString('onerror', $elements['text2']['output']);
         $this->assertSame('', $elements['link1']['link']['url']);
+        $this->assertSame('', $elements['button1']['color']);
     }
 
     public function testEditorDataSavedByTrustedUserIsUnchanged()
@@ -166,10 +167,11 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
                             'tag' => 'textBlock',
                             'output' => '<p>img<img src="x" onerror="window.z=1"></p>',
                         ],
+                        'button1' => ['id' => 'button1', 'tag' => 'basicButton', 'color' => 'resolve(window.z=1)'],
                         'link1' => [
                             'id' => 'link1',
                             'tag' => 'basicButton',
-                            'link' => ['url' => 'javascript:window.z=1', 'title' => ''],
+                            'link' => ['url' => "java\tscript:window.z=1", 'title' => ''],
                         ],
                     ],
                 ]

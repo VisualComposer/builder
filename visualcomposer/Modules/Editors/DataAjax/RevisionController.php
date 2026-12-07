@@ -76,7 +76,7 @@ class RevisionController extends Container implements Module
 
     protected function updateRevisionMeta($revisionId)
     {
-        // Editor data and page design options can be saved only by users who can use the editor.
+        // Editor data and page design options are saved only for users with the unfiltered_html capability.
         if (!current_user_can('unfiltered_html')) {
             return;
         }
@@ -112,7 +112,7 @@ class RevisionController extends Container implements Module
 
         if (!empty($pageContent)) {
             $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
-            $isTrusted = $userCapabilitiesHelper->isPageContentTrusted($revision->ID, $pageContent);
+                $isTrusted = $userCapabilitiesHelper->hasTrustedPageContentMark($revision->ID, $pageContent);
             update_post_meta($postId, VCV_PREFIX . 'pageContent', wp_slash($pageContent));
             if ($isTrusted) {
                 $userCapabilitiesHelper->markPageContentTrusted($postId);

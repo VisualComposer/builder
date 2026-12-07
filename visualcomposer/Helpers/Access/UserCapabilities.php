@@ -165,6 +165,21 @@ class UserCapabilities implements Helper
     }
 
     /**
+     * Check if the stored page content (editor data) has a valid trusted mark.
+     *
+     * @param int $postId
+     * @param string $data
+     *
+     * @return bool
+     */
+    public function hasTrustedPageContentMark($postId, $data)
+    {
+        $hash = get_metadata('post', $postId, '_' . VCV_PREFIX . 'pageContentHash', true);
+
+        return $hash && is_string($hash) && is_string($data) && hash_equals($hash, wp_hash($data));
+    }
+
+    /**
      * Check if the stored page content (editor data) of a post or revision can be trusted:
      * it was saved by a user with unfiltered_html through the editor,
      * or the content author and last editor have unfiltered_html.
@@ -179,8 +194,7 @@ class UserCapabilities implements Helper
         if ($data === null) {
             $data = get_metadata('post', $postId, VCV_PREFIX . 'pageContent', true);
         }
-        $hash = get_metadata('post', $postId, '_' . VCV_PREFIX . 'pageContentHash', true);
-        if ($hash && is_string($hash) && is_string($data) && hash_equals($hash, wp_hash($data))) {
+        if ($this->hasTrustedPageContentMark($postId, $data)) {
             return true;
         }
 
