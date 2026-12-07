@@ -155,17 +155,31 @@ class Controller extends Container implements Module
     }
 
     /**
-     * Enable editor for password protected posts
+     * Enable editor for password protected posts.
+     * Only the post opened in the editor is unlocked, and only for a user who can edit it.
      *
-     * @param $required
+     * @param bool $required
+     * @param int|\WP_Post|null $post
      *
      * @return bool
      */
-    protected function enableEditorForProtectedPosts($required)
+    protected function enableEditorForProtectedPosts($required, $post = null)
     {
+        if (!$required) {
+            return $required;
+        }
+        $post = get_post($post);
+        if (!$post) {
+            return $required;
+        }
         $frontendHelper = vchelper('Frontend');
+        $sourceId = vchelper('Request')->input('vcv-source-id');
 
-        if ($frontendHelper->isPageEditable()) {
+        if (
+            is_numeric($sourceId)
+            && (int)$sourceId === (int)$post->ID
+            && $frontendHelper->isPageEditable()
+        ) {
             return false;
         }
 
