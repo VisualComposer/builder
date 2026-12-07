@@ -112,13 +112,14 @@ class RevisionController extends Container implements Module
 
         if (!empty($pageContent)) {
             $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
-                $isTrusted = $userCapabilitiesHelper->hasTrustedPageContentMark($revision->ID, $pageContent);
-            update_post_meta($postId, VCV_PREFIX . 'pageContent', wp_slash($pageContent));
-            if ($isTrusted) {
-                $userCapabilitiesHelper->markPageContentTrusted($postId);
-            } else {
-                $userCapabilitiesHelper->unmarkPageContentTrusted($postId);
+            // Trust of the revision itself (its mark, or its author and the post), not of the post it's restored to.
+            $isTrusted = $userCapabilitiesHelper->hasTrustedPageContentMark($revision->ID, $pageContent)
+                || $userCapabilitiesHelper->isContentAuthorTrusted($revision->ID);
+            if (!$isTrusted) {
+                $pageContent = $userCapabilitiesHelper->sanitizeUntrustedPageContent($pageContent);
             }
+            update_post_meta($postId, VCV_PREFIX . 'pageContent', wp_slash($pageContent));
+            $userCapabilitiesHelper->markPageContentTrusted($postId);
         }
     }
 }

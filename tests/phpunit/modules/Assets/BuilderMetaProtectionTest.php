@@ -183,6 +183,25 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertSame('https://example.test/a.jpg', $helper->sanitizeUntrustedElements('https://example.test/a.jpg'));
     }
 
+    public function testRestoringUntrustedRevisionKeepsItSanitized()
+    {
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        $postId = $this->factory->post->create(['post_author' => 1]);
+        update_post_meta($postId, '_edit_last', 1);
+        $revisionId = $this->factory->post->create(
+            ['post_type' => 'revision', 'post_parent' => $postId, 'post_status' => 'inherit', 'post_author' => $contributorId]
+        );
+        update_metadata('post', $revisionId, VCV_PREFIX . 'pageContent', $this->pageContent());
+
+        $method = new ReflectionMethod(\VisualComposer\Modules\Editors\DataAjax\RevisionController::class, 'restoreRevision');
+        $method->setAccessible(true);
+        $method->invoke(vcapp(\VisualComposer\Modules\Editors\DataAjax\RevisionController::class), $postId, $revisionId);
+
+        $stored = get_post_meta($postId, VCV_PREFIX . 'pageContent', true);
+        $elements = json_decode(rawurldecode($stored), true)['elements'];
+        $this->assertSame('', $elements['js1']['rawJs']);
+    }
+
     public function testTemplateSaveRequiresUnfilteredHtml()
     {
         $userId = $this->factory->user->create(['role' => 'author']);
