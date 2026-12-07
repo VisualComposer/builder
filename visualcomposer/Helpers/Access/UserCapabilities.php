@@ -15,7 +15,7 @@ class UserCapabilities implements Helper
     /**
      * A quote with an "=" after it: plain text that could close an attribute and start another one.
      */
-    const ATTRIBUTE_BREAKOUT = '/["\'`][^=]*=/';
+    protected const ATTRIBUTE_BREAKOUT = '/["\'`][^=]*=/';
 
     protected static $prefixedCapabilities = [];
 
