@@ -2,6 +2,7 @@ import React from 'react'
 import vcCake from 'vc-cake'
 
 const vcvAPI = vcCake.getService('api')
+const { escapeHtmlAttribute } = vcCake.getService('utils')
 
 export default class VimeoPlayerComponent extends vcvAPI.elementComponent {
   validUnits (src) {
@@ -31,7 +32,7 @@ export default class VimeoPlayerComponent extends vcvAPI.elementComponent {
     const autopause = advanced && atts.autopause ? 1 : 0
     const autoplay = advanced && atts.autoplay ? 1 : 0
     const loop = advanced && atts.loop ? 1 : 0
-    const color = advanced ? atts.color.slice(1) : '00adef'
+    const color = encodeURIComponent(advanced ? atts.color.slice(1) : '00adef')
     const vrx = /https?:\/\/(?:www\.)?vimeo.com\/(?:channels\/(?:\w+\/)?|groups\/([^/]*)\/videos\/|album\/(\d+)\/video\/|)(\d+)(?:$|\/|\?)/
     const customProps = this.getExtraDataAttributes(extraDataAttributes)
 
@@ -58,7 +59,7 @@ export default class VimeoPlayerComponent extends vcvAPI.elementComponent {
     }
     if (videoPlayer.match(vrx)) {
       const url = videoPlayer.match(vrx)
-      videoId = url[3]
+      videoId = encodeURIComponent(url[3])
     }
 
     if (metaCustomId) {
@@ -67,7 +68,7 @@ export default class VimeoPlayerComponent extends vcvAPI.elementComponent {
 
     source = `//player.vimeo.com/video/${videoId}?autopause=${autopause}&autoplay=${autoplay}&muted=${autoplay}&color=${color}&loop=${loop}`
 
-    const html = `<iframe class='vce-vim-video-player-iframe' src='${source}' frameBorder='0' allowFullScreen='true' title='Vimeo video' />`
+    const html = `<iframe class='vce-vim-video-player-iframe' src='${escapeHtmlAttribute(source)}' frameBorder='0' allowFullScreen='true' title='Vimeo video' />`
 
     if (vcCake.env('editor') === 'backend') {
       source = `//player.vimeo.com/video/${videoId}?autopause=${autopause}&autoplay=false&color=${color}&loop=${loop}`
