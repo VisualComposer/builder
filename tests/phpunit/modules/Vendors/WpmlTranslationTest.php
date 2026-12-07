@@ -89,6 +89,28 @@ class WpmlTranslationTest extends WP_UnitTestCase
         }
     }
 
+    public function testImageAltAndCaptionAreSentToTranslation()
+    {
+        $pageContent = [
+            'elements' => [
+                'i1' => [
+                    'id' => 'i1',
+                    'tag' => 'singleImage',
+                    'image' => [
+                        'urls' => [
+                            ['id' => 5, 'full' => 'https://example.test/a.jpg', 'alt' => 'Office', 'caption' => 'Madrid', 'title' => 'T'],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+        $paths = $this->call('getTranslatablePaths', [$pageContent]);
+        $this->assertArrayHasKey('elements.i1.image.urls.0.alt', $paths);
+        $this->assertArrayHasKey('elements.i1.image.urls.0.caption', $paths);
+        $this->assertArrayHasKey('elements.i1.image.urls.0.title', $paths);
+        $this->assertArrayNotHasKey('elements.i1.image.urls.0.full', $paths);
+    }
+
     public function testRawJsIsNotSentToTranslation()
     {
         $paths = $this->call('getTranslatablePaths', [$this->pageContent()]);
