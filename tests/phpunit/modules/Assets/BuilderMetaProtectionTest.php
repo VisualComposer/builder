@@ -122,7 +122,6 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
             [
                 '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"\\" onmouseover=x a=\\""} -->T',
                 '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"--><img src=x onerror=x>"} -->T',
-                '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"a b=1":"x"} -->T',
             ] as $crafted
         ) {
             $sanitized = $helper->sanitizeUntrustedElements($crafted);
@@ -137,6 +136,9 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
             '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"\\u003c\\u002fx\\u003e onerror":"x"} -->T'
         );
         $this->assertStringNotContainsString('onerror', $sanitized);
+        $this->assertStringNotContainsString('{', $sanitized);
+        $sanitized = $helper->sanitizeUntrustedElements('<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"a b=1":"x"} -->T');
+        $this->assertStringNotContainsString('b=1', $sanitized);
         $this->assertStringNotContainsString('{', $sanitized);
         $this->assertSame('<p>x</p>', $helper->sanitizeUntrustedElements('<!-- note --><p>x</p>'));
         // Editor helper data attributes are removed.
