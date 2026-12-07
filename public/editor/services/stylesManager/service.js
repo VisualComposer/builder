@@ -1,4 +1,3 @@
-/* eslint-disable no-eval */
 import vcCake from 'vc-cake'
 import postcss from 'postcss'
 import postcssCustomProps from 'postcss-custom-properties'
@@ -21,6 +20,23 @@ mainPlugins.push(colorBlend())
 mainPlugins.push(cssNano({
   preset: 'default'
 }))
+// Only numbers, arithmetic operators and parentheses are evaluated in resolve().
+const arithmeticExpression = /^[\d\s.+\-*/%()]+$/
+const resolveExpression = /resolve\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g
+const resolveArithmetic = (value) => {
+  return value.replace(resolveExpression, (resolveCall, expression) => {
+    if (!arithmeticExpression.test(expression)) {
+      return resolveCall
+    }
+    try {
+      // eslint-disable-next-line no-new-func
+      return String(new Function('"use strict"; return (' + expression + ')')())
+    } catch (e) {
+      return resolveCall
+    }
+  })
+}
+
 const plugin = postcss.plugin('postcss-math', () => {
   return (css) => {
     // Transform CSS AST here
@@ -41,9 +57,7 @@ const plugin = postcss.plugin('postcss-math', () => {
       if (!node[nodeProp] || node[nodeProp].indexOf(match) === -1) {
         return
       }
-      const temp = node[nodeProp].replace(/([^)]+)$/, '')
-      const newValue = window.eval('var resolve=function(s) { return window.eval(s)+\'\'; }; ' + temp) + ''
-      node[nodeProp] = node[nodeProp].replace(temp, newValue)
+      node[nodeProp] = resolveArithmetic(node[nodeProp])
     })
   }
 })
