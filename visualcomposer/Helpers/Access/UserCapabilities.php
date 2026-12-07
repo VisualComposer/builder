@@ -17,6 +17,11 @@ class UserCapabilities implements Helper
      */
     protected const ATTRIBUTE_BREAKOUT = '/["\'`][^=]*=/';
 
+    /**
+     * Plugin shortcodes that output code or markup from their attributes and content.
+     */
+    protected const CODE_SHORTCODES = '/\[\s*\/?\s*(vcv_encoded_shortcode|vcv_widgets|vcvSingleImage)(?=[\s\]\/])/i';
+
     protected static $prefixedCapabilities = [];
 
     public function canEdit($sourceId)
@@ -252,6 +257,13 @@ class UserCapabilities implements Helper
      */
     public function sanitizeUntrustedElements($value)
     {
+        if (is_string($value) && $this->hasCodeShortcode($value)) {
+            // Shortcodes that output code are removed, the rest of the value is kept.
+            $value = preg_replace(substr(self::CODE_SHORTCODES, 0, -2) . '[^\]]*\]?/i', '', $value);
+            if ($this->hasCodeShortcode($value)) {
+                return '';
+            }
+        }
         if (is_array($value)) {
             foreach ($value as $key => $item) {
                 $value[ $key ] = $this->sanitizeUntrustedElements($item);
@@ -290,6 +302,41 @@ class UserCapabilities implements Helper
 
         // The editor style compiler evaluates values that contain "resolve(".
         return str_replace('resolve(', 'resolve (', $value);
+    }
+
+    /**
+     * Check if a value contains a plugin shortcode that outputs code, also when written with
+     * character references (the editor decodes them when it parses the HTML).
+     *
+     * @param string $value
+     *
+     * @return bool
+     */
+    public function hasCodeShortcode($value)
+    {
+        if (!is_string($value)) {
+            return false;
+        }
+        $decoded = $value;
+        for ($i = 0; $i < 3; $i++) {
+            // Browsers also decode numeric references without the closing semicolon.
+            $decoded = preg_replace_callback(
+                '/&#(x[0-9a-f]+|[0-9]+);?/i',
+                function ($matches) {
+                    $isHex = strtolower($matches[1][0]) === 'x';
+                    $code = $isHex ? hexdec(substr($matches[1], 1)) : (int)$matches[1];
+                    if ($code <= 0 || $code >= 0x110000) {
+                        return '';
+                    }
+
+                    return html_entity_decode('&#' . $code . ';', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                },
+                $decoded
+            );
+            $decoded = html_entity_decode($decoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        return (bool)preg_match(self::CODE_SHORTCODES, $decoded);
     }
 
     /**

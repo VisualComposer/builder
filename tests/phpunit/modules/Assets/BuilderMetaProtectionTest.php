@@ -105,6 +105,14 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         // A tag that isn't a string can't keep Raw JS code.
         $element = $helper->sanitizeUntrustedElements(['tag' => ['rawJs'], 'rawJs' => 'window.z=1;']);
         $this->assertSame('', $element['rawJs']);
+        // Shortcodes that output code are removed from untrusted data, URL placeholders are kept.
+        $this->assertSame(
+            '<p>a PHNjcmlwdD4= b</p>',
+            $helper->sanitizeUntrustedElements('<p>a [vcv_encoded_shortcode]PHNjcmlwdD4=[/vcv_encoded_shortcode] b</p>')
+        );
+        $this->assertFalse($helper->hasCodeShortcode($helper->sanitizeUntrustedElements('[vcvSingleImage src="x" onerror="y"]')));
+        $this->assertFalse($helper->hasCodeShortcode($helper->sanitizeUntrustedElements('&#91vcv_widgets key="x"&#93;')));
+        $this->assertSame('[vcvUploadUrl]/a.jpg', $helper->sanitizeUntrustedElements('[vcvUploadUrl]/a.jpg'));
         // Raw JS is found by the sanitized tag.
         $element = $helper->sanitizeUntrustedElements(['tag' => 'raw&#34;Js', 'rawJs' => 'window.z=1;']);
         $this->assertSame('rawJs', $element['tag']);
