@@ -115,6 +115,10 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
                 '<!-- " q=1 --><b>t</b>',
                 'x&#34; a=1',
                 "<b title='a\" a q=1'>t</b>",
+                '<b title=" a q=1">t</b>',
+                '<b class=" a q=1">t</b>',
+                'x&quot a q=1',
+                '//x&#34;/a/q=1',
             ] as $breakout
         ) {
             $sanitized = $helper->sanitizeUntrustedElements($breakout);
@@ -122,6 +126,8 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
             $this->assertSame(0, preg_match('/["\'][^=]*=/', strip_tags($sanitized)), $breakout);
             $this->assertStringNotContainsString('" data-q', $sanitized, $breakout);
             $this->assertStringNotContainsString('" a q', $sanitized, $breakout);
+            // No raw quote followed by a new attribute with a value, also inside tags.
+            $this->assertSame(0, preg_match('/["\'][^"\'<>]*\s[a-z-]+=/i', $sanitized), $breakout);
         }
         // HTML keeps its markup, quotes in text are written as entities.
         $this->assertSame(

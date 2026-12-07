@@ -278,13 +278,18 @@ class UserCapabilities implements Helper
         if (strpos($value, '<') !== false) {
             return $this->sanitizeUntrustedHtml($value);
         }
+        // Quote entities, also without the closing semicolon, are treated as quotes.
+        $quoteEntities = '/&(quot|apos|#0*3[49]|#x0*2[27]);?/i';
+        if (preg_match($quoteEntities, $value)) {
+            $value = preg_replace($quoteEntities, '', $value);
+        }
         // URLs are placed into attributes of editor markup.
         if (preg_match('/^\s*(https?:)?\/\//i', $value)) {
             return str_replace("'", '%27', esc_url_raw(trim($value)));
         }
         // Plain values must not close an attribute and start another one, also not after entity decoding.
-        if (preg_match(self::ATTRIBUTE_BREAKOUT, html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) {
-            return preg_replace('/["\'`]|&(quot|apos|#0*3[49]|#x0*2[27]);?/i', '', $value);
+        if (preg_match(self::ATTRIBUTE_BREAKOUT, $value)) {
+            return str_replace(['"', "'", '`'], '', $value);
         }
 
         return $value;
@@ -335,7 +340,8 @@ class UserCapabilities implements Helper
             if ($attribute['vless'] === 'y') {
                 $attributes .= ' ' . $name;
             } else {
-                $attributes .= ' ' . $name . '="' . esc_attr($attribute['value']) . '"';
+                // "=" as an entity, so the value can't add attributes if the HTML is placed in an attribute.
+                $attributes .= ' ' . $name . '="' . str_replace('=', '&#61;', esc_attr($attribute['value'])) . '"';
             }
         }
 
