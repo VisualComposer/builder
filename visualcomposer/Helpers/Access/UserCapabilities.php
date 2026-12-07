@@ -318,8 +318,14 @@ class UserCapabilities implements Helper
     protected function sanitizeUntrustedHtml($value)
     {
         $value = wp_kses_post($value);
-        // Comments are not needed in element data, their content is not checked below.
-        $value = preg_replace('/<!--.*?(-->|$)/s', '', $value);
+        // Comments are removed, except dynamic field markers which are written again from their checked data.
+        $value = preg_replace_callback(
+            '/<!--.*?(-->|$)/s',
+            function ($matches) {
+                return $this->sanitizeDynamicFieldComment($matches[0]);
+            },
+            $value
+        );
 
         return $this->writeHtml($value, true);
     }
@@ -358,6 +364,39 @@ class UserCapabilities implements Helper
         }
 
         return implode('', $parts);
+    }
+
+    /**
+     * Keep a dynamic field block marker (`<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {...} -->`),
+     * with its attributes sanitized and encoded so they can't close an attribute or the comment.
+     * Any other comment is removed.
+     *
+     * @param string $comment
+     *
+     * @return string
+     */
+    protected function sanitizeDynamicFieldComment($comment)
+    {
+        $pattern = '/^<!--\s+(\/?)wp:vcv-gutenberg-blocks\/dynamic-field-block\s+(?:(\{.*\})\s+)?(\/?)-->$/s';
+        if (!preg_match($pattern, $comment, $matches)) {
+            return '';
+        }
+        $attributes = '';
+        if (!empty($matches[2])) {
+            $decoded = json_decode($matches[2], true);
+            if (!is_array($decoded)) {
+                return '';
+            }
+            $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+            $json = wp_json_encode($this->sanitizeUntrustedElements($decoded), $flags);
+            if (!$json) {
+                return '';
+            }
+            // "=" only appears inside JSON strings, escaped it reads the same.
+            $attributes = str_replace('=', '\u003d', $json) . ' ';
+        }
+
+        return '<!-- ' . $matches[1] . 'wp:vcv-gutenberg-blocks/dynamic-field-block ' . $attributes . $matches[3] . '-->';
     }
 
     /**
