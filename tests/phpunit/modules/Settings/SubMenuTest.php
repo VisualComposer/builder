@@ -7,6 +7,7 @@ class SubMenuTest extends WP_UnitTestCase
     public function setUp(): void
     {
         parent::setUp();
+        require_once ABSPATH . 'wp-admin/includes/plugin.php';
         global $submenu;
         $this->submenuBackup = $submenu;
         $submenu = [];
