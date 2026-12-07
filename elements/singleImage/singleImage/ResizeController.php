@@ -420,7 +420,11 @@ class ResizeController extends Container implements Module
         $isIntegrationPoint = in_array($name, ['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext'], true);
         if ($name === 'annotation-xml') {
             $attributes = wp_kses_hair(rtrim(substr($tag, strlen($name) + 1), '/>'), wp_allowed_protocols());
-            $encoding = isset($attributes['encoding']) ? $attributes['encoding']['value'] : '';
+            $encoding = '';
+            // Attribute names are case-insensitive; older WordPress versions keep their case. The first one wins.
+            foreach (array_reverse($attributes) as $attributeName => $attribute) {
+                $encoding = strtolower($attributeName) === 'encoding' ? $attribute['value'] : $encoding;
+            }
             $encoding = strtolower(html_entity_decode($encoding, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
             $isIntegrationPoint = in_array($encoding, ['text/html', 'application/xhtml+xml'], true);
         }
