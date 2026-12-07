@@ -126,6 +126,11 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $marker = '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"Título","url":"a/b"} -->T'
             . '<!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
         $this->assertSame($marker, $helper->sanitizeUntrustedElements($marker));
+        // Custom data attributes keep their quotes, handlers and script URLs are removed.
+        $element = $helper->sanitizeUntrustedElements(
+            ['tag' => 'textBlock', 'extraDataAttributes' => 'data-a="1" onclick="window.z=1" href="javascript:x" data-b="2"']
+        );
+        $this->assertSame('data-a="1" data-b="2"', $element['extraDataAttributes']);
         // Raw JS is found by the sanitized tag.
         $element = $helper->sanitizeUntrustedElements(['tag' => 'raw&#34;Js', 'rawJs' => 'window.z=1;']);
         $this->assertSame('rawJs', $element['tag']);
