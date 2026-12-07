@@ -102,6 +102,9 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('"', $value['image']);
         $this->assertStringNotContainsString('"', $value['title']);
         $this->assertSame('He said "hi"', $helper->sanitizeUntrustedElements('He said "hi"'));
+        // A tag that isn't a string can't keep Raw JS code.
+        $element = $helper->sanitizeUntrustedElements(['tag' => ['rawJs'], 'rawJs' => 'window.z=1;']);
+        $this->assertSame('', $element['rawJs']);
         // Raw JS is found by the sanitized tag.
         $element = $helper->sanitizeUntrustedElements(['tag' => 'raw&#34;Js', 'rawJs' => 'window.z=1;']);
         $this->assertSame('rawJs', $element['tag']);

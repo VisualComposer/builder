@@ -257,7 +257,8 @@ class UserCapabilities implements Helper
                 $value[ $key ] = $this->sanitizeUntrustedElements($item);
             }
             // Raw JS element, also when nested in another element's attributes. Checked after the tag is sanitized.
-            if (isset($value['tag'], $value['rawJs']) && $value['tag'] === 'rawJs') {
+            // A tag that isn't a string (e.g. ["rawJs"]) is converted to a string by the editor.
+            if (isset($value['tag'], $value['rawJs']) && (!is_string($value['tag']) || $value['tag'] === 'rawJs')) {
                 $value['rawJs'] = '';
             }
 
