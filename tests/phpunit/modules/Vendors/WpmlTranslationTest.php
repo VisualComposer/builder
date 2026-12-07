@@ -159,12 +159,22 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $this->assertSame('<p class="a">Hola</p>', $result['elements']['h2']['rawHtml']);
         $this->assertSame('<br />Hola', $result['elements']['t1']['output']);
 
+        // Inline style formatting changes keep the translation, removed declarations keep the original.
+        $elements = [
+            $this->field('h2.rawHtml', '<p style="color: red;">Hola</p>'),
+            $this->field('t1.output', '<p style="color: red; behavior: url(x)">Hola</p>'),
+        ];
+        $result = $this->call('insertTranslatedElementsToVcvPageContent', [$this->pageContent(), $elements, false]);
+        $this->assertStringContainsString('Hola', $result['elements']['h2']['rawHtml']);
+        $this->assertSame($this->pageContent()['elements']['t1']['output'], $result['elements']['t1']['output']);
+
         // Removed attributes, changed URL schemes and plugin shortcodes keep the original.
         foreach (
             [
                 '<div data-vcvs-html="content">Hola</div>',
                 '<a href="javascript:window.z=1">Hola</a>',
                 '<a href="custom:target">Hola</a>',
+                '<a href="custom&#58;target">Hola</a>',
                 '[vcv_encoded_shortcode]PHNjcmlwdD53aW5kb3cuej0xPC9zY3JpcHQ+[/vcv_encoded_shortcode]',
                 '<p>Hola [vcv_widgets key="x"]</p>',
             ] as $translation

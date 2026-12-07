@@ -334,7 +334,11 @@ class WpmlController extends Container implements Module
         // Compare with the value written the same way, so only removed content counts.
         $expected = strpos($value, '<') !== false ? $userCapabilitiesHelper->rewriteHtml($value) : $value;
         $decode = function ($html) {
-            return html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            // Inline styles are written again with other spacing and without the last semicolon.
+            $html = preg_replace('/\s*([:;])\s*/', '$1', $html);
+
+            return preg_replace('/;(?=["\'])/', '', $html);
         };
 
         return $decode($sanitized) === $decode($expected) ? $sanitized : null;

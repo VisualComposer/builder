@@ -437,7 +437,8 @@ class UserCapabilities implements Helper
         $protocols = wp_allowed_protocols();
         if (!$filter) {
             // Keep every scheme used in the tag, so a changed URL is noticed when comparing.
-            preg_match_all('/([a-z][a-z0-9+.-]*)\s*:/i', $matches[2], $schemes);
+            $decodedAttributes = html_entity_decode($matches[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            preg_match_all('/([a-z][a-z0-9+.-]*)\s*:/i', $decodedAttributes, $schemes);
             $protocols = array_merge($protocols, array_map('strtolower', $schemes[1]));
         }
         foreach (wp_kses_hair($matches[2], $protocols) as $name => $attribute) {
