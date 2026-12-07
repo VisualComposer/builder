@@ -182,6 +182,9 @@ class WpmlTranslationTest extends WP_UnitTestCase
                 '&amp;#91;vcv_encoded_shortcode]x',
                 '&amp;#91vcv_encoded_shortcode]x',
                 '&#x5bvcv_widgets]',
+                '<p>[vcvSingleImage class="x" src="/missing.jpg" onerror="window.z=1"]</p>',
+                '<a href="jav&#x09;ascript:window.z=1">Hola</a>',
+                "<a href=\"jav\tascript:window.z=1\">Hola</a>",
             ] as $translation
         ) {
             $elements = [$this->field('h2.rawHtml', $translation), $this->field('t1.output', $translation)];
@@ -268,6 +271,33 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $this->assertSame('<p class="a">Hola</p>', $elements['h2']['rawHtml']);
         $this->assertFalse(vchelper('AccessUserCapabilities')->hasTrustedPageContentMark($translated, $stored));
         wp_set_current_user(0);
+    }
+
+    public function testUntrustedSourceShortcodesAreRemoved()
+    {
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        $original = $this->factory->post->create(['post_author' => $contributorId]);
+        update_post_meta($original, '_edit_last', $contributorId);
+        $translated = $this->factory->post->create(['post_author' => 1]);
+        update_post_meta($translated, '_edit_last', 1);
+        $pageContent = $this->pageContent();
+        $pageContent['elements']['t1']['output'] = '<p>[vcv_encoded_shortcode]PHNjcmlwdD4=[/vcv_encoded_shortcode]</p>';
+        update_post_meta($original, VCV_PREFIX . 'pageContent', rawurlencode(wp_json_encode($pageContent)));
+
+        $job = new stdClass();
+        // @codingStandardsIgnoreStart
+        $job->original_doc_id = $original;
+        $job->translator_id = $contributorId;
+        $nameField = new stdClass();
+        $nameField->field_type = 'field-vcv-pageContent-0-name';
+        $nameField->field_finished = 1;
+        // @codingStandardsIgnoreEnd
+        $job->elements = [$nameField];
+
+        $this->call('completeTranslationJobSaving', [$translated, [], $job]);
+        $stored = get_post_meta($translated, VCV_PREFIX . 'pageContent', true);
+
+        $this->assertFalse(vchelper('AccessUserCapabilities')->hasCodeShortcode(rawurldecode($stored)));
     }
 
     public function testTrustedTranslatorValuesAreUsed()

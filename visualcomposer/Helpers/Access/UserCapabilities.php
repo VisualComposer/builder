@@ -485,7 +485,12 @@ class UserCapabilities implements Helper
         $protocols = wp_allowed_protocols();
         if (!$filter) {
             // Keep every scheme used in the tag, so a changed URL is noticed when comparing.
-            $decodedAttributes = html_entity_decode($matches[2], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            // Browsers ignore tabs and new lines in URL schemes.
+            $decodedAttributes = str_replace(
+                ["\t", "\n", "\r"],
+                '',
+                html_entity_decode($matches[2], ENT_QUOTES | ENT_HTML5, 'UTF-8')
+            );
             preg_match_all('/([a-z][a-z0-9+.-]*)\s*:/i', $decodedAttributes, $schemes);
             $protocols = array_merge($protocols, array_map('strtolower', $schemes[1]));
         }
