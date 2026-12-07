@@ -57,6 +57,10 @@ class SingleImageContentTest extends WP_UnitTestCase
             '<script></script a=\'</script>' . $inner,
             '<math><annotation-xml encoding="application/xml"><style><a title=\'</style></math>' . $inner . '\'></a></style></annotation-xml></math>',
             '<svg><foreignObject><svg><![CDATA[ > </svg></svg>' . $inner . ' ]]></svg></foreignObject></svg>',
+            '<svg><foreignObject><desc></desc><script>var x = "</svg>"; var y = \'' . $inner . '\';</script></foreignObject></svg>',
+            '<math><annotation-xml data-x=\' encoding="text/html"\' encoding="application/xml"><style><a title=\'</style></annotation-xml></math>' . $inner . '\'></a></style></annotation-xml></math>',
+            '<math><annotation-xml encoding=text/htmlx><style><a title=\'</style></annotation-xml></math>' . $inner . '\'></a></style></annotation-xml></math>',
+            '<math><annotation-xml ENCODING="Text/HTML"><script>var x = "</math>"; var y = \'' . $inner . '\';</script></annotation-xml></math>',
             '<img alt=\'' . $inner,
         ];
         foreach ($cases as $content) {
