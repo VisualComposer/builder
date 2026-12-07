@@ -102,6 +102,10 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('"', $value['image']);
         $this->assertStringNotContainsString('"', $value['title']);
         $this->assertSame('He said "hi"', $helper->sanitizeUntrustedElements('He said "hi"'));
+        // Raw JS is found by the sanitized tag.
+        $element = $helper->sanitizeUntrustedElements(['tag' => 'raw&#34;Js', 'rawJs' => 'window.z=1;']);
+        $this->assertSame('rawJs', $element['tag']);
+        $this->assertSame('', $element['rawJs']);
         // Checks run on the final value.
         $this->assertStringNotContainsString('resolve(', $helper->sanitizeUntrustedElements('res&quot;olve(window.z=1)'));
         $this->assertSame('', $helper->sanitizeUntrustedElements('java&#34;script:window.z=1'));

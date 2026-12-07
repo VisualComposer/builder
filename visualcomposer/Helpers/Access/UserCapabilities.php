@@ -253,12 +253,12 @@ class UserCapabilities implements Helper
     public function sanitizeUntrustedElements($value)
     {
         if (is_array($value)) {
-            // Raw JS element, also when nested in another element's attributes.
-            if (isset($value['tag'], $value['rawJs']) && $value['tag'] === 'rawJs') {
-                $value['rawJs'] = '';
-            }
             foreach ($value as $key => $item) {
                 $value[ $key ] = $this->sanitizeUntrustedElements($item);
+            }
+            // Raw JS element, also when nested in another element's attributes. Checked after the tag is sanitized.
+            if (isset($value['tag'], $value['rawJs']) && $value['tag'] === 'rawJs') {
+                $value['rawJs'] = '';
             }
 
             return $value;
