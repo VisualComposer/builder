@@ -46,8 +46,10 @@ class SubMenuTest extends WP_UnitTestCase
 
         global $submenu;
         $this->assertArrayNotHasKey('vcv-getting-started', $submenu);
-        $this->assertSame('vcv-test-addon', $submenu['vcv-settings'][0][2]);
-        $this->assertSame('vcv-submenu--vcv-test-addon', $submenu['vcv-settings'][0][4]);
+        // WordPress may add the parent page as the first item, the added page is the last one.
+        $added = end($submenu['vcv-settings']);
+        $this->assertSame('vcv-test-addon', $added[2]);
+        $this->assertSame('vcv-submenu--vcv-test-addon', $added[4]);
     }
 
     public function testRestrictedUserDashboardPage()
@@ -62,7 +64,8 @@ class SubMenuTest extends WP_UnitTestCase
         );
 
         global $submenu;
-        $this->assertSame('vcv-test-dashboard', $submenu['vcv-getting-started'][0][2]);
+        $added = end($submenu['vcv-getting-started']);
+        $this->assertSame('vcv-test-dashboard', $added[2]);
     }
 
     public function testExtraClassIsAddedToPageInItsParentMenu()
