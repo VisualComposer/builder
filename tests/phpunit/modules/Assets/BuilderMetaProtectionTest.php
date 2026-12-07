@@ -87,7 +87,7 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertSame('<p>text</p>', $elements['text1']['output']);
         $this->assertStringNotContainsString('onerror', $elements['text2']['output']);
         $this->assertSame('', $elements['link1']['link']['url']);
-        $this->assertSame('', $elements['button1']['color']);
+        $this->assertStringNotContainsString('resolve(', $elements['button1']['color']);
         $this->assertSame('', $elements['hero1']['button']['rawJs']);
         $this->assertSame('JavaScript tutorial', $elements['hero1']['title']);
         $this->assertSame('', $elements['link2']['link']['url']);
@@ -102,6 +102,19 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('"', $value['image']);
         $this->assertStringNotContainsString('"', $value['title']);
         $this->assertSame('He said "hi"', $helper->sanitizeUntrustedElements('He said "hi"'));
+        // Checks run on the final value.
+        $this->assertStringNotContainsString('resolve(', $helper->sanitizeUntrustedElements('res&quot;olve(window.z=1)'));
+        $this->assertSame('', $helper->sanitizeUntrustedElements('java&#34;script:window.z=1'));
+        // Text that only mentions resolve( is kept.
+        $this->assertSame(
+            '<p>Call resolve&#40;value) to finish.</p>',
+            $helper->sanitizeUntrustedElements('<p>Call resolve(value) to finish.</p>')
+        );
+        // Editor helper data attributes are removed.
+        $this->assertStringNotContainsString(
+            'data-vcvs-html',
+            $helper->sanitizeUntrustedElements('<div class="vcvhelper" data-vcvs-html="&lt;img src=x onerror=window.z=1&gt;"></div>')
+        );
         foreach (
             [
                 'img.png" data-q="1"<b>x</b>',
