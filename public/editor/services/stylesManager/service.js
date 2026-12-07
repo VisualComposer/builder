@@ -20,17 +20,69 @@ mainPlugins.push(colorBlend())
 mainPlugins.push(cssNano({
   preset: 'default'
 }))
-// Only numbers, arithmetic operators and parentheses are evaluated in resolve().
-const arithmeticExpression = /^[\d\s.+\-*/%()]+$/
+// resolve() in styles: only numbers, + - * / %, unary minus and parentheses are calculated, no code is run.
+const operations = {
+  '+': (a, b) => a + b,
+  '-': (a, b) => a - b,
+  '*': (a, b) => a * b,
+  '/': (a, b) => a / b,
+  '%': (a, b) => a % b
+}
+const calculate = (expression) => {
+  const tokens = expression.match(/\d*\.?\d+|[-+*/%()]/g) || []
+  if (tokens.join('') !== expression.replace(/\s+/g, '')) {
+    throw new Error('Not an arithmetic expression')
+  }
+  let position = 0
+  const parsePrimary = () => {
+    const token = tokens[position++]
+    if (token === '-') {
+      return -parsePrimary()
+    }
+    if (token === '+') {
+      return parsePrimary()
+    }
+    if (token === '(') {
+      const value = parseSum()
+      if (tokens[position++] !== ')') {
+        throw new Error('Missing )')
+      }
+      return value
+    }
+    if (token === undefined || isNaN(token)) {
+      throw new Error('Number expected')
+    }
+    return parseFloat(token)
+  }
+  const parseProduct = () => {
+    let value = parsePrimary()
+    while (['*', '/', '%'].includes(tokens[position])) {
+      const operator = tokens[position++]
+      const right = parsePrimary()
+      value = operations[operator](value, right)
+    }
+    return value
+  }
+  const parseSum = () => {
+    let value = parseProduct()
+    while (['+', '-'].includes(tokens[position])) {
+      const operator = tokens[position++]
+      const right = parseProduct()
+      value = operations[operator](value, right)
+    }
+    return value
+  }
+  const result = parseSum()
+  if (position !== tokens.length) {
+    throw new Error('Unexpected token')
+  }
+  return result
+}
 const resolveExpression = /resolve\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g
 const resolveArithmetic = (value) => {
   return value.replace(resolveExpression, (resolveCall, expression) => {
-    if (!arithmeticExpression.test(expression)) {
-      return resolveCall
-    }
     try {
-      // eslint-disable-next-line no-new-func
-      return String(new Function('"use strict"; return (' + expression + ')')())
+      return String(calculate(expression))
     } catch (e) {
       return resolveCall
     }
