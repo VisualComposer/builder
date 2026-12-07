@@ -2,6 +2,20 @@
 
 class WpmlTranslationTest extends WP_UnitTestCase
 {
+    public function setUp(): void
+    {
+        parent::setUp();
+        // Registered by the controller only when WPML is active.
+        vchelper('Filters')->listen(
+            'vcv:helpers:localizations:i18n:element:attributes:rawHtml',
+            function ($attributes) {
+                $attributes[] = 'rawHtml';
+
+                return array_unique($attributes);
+            }
+        );
+    }
+
     protected function call($method, array $args)
     {
         $reflection = new ReflectionMethod(\VisualComposer\Modules\Vendors\Plugins\WpmlController::class, $method);
@@ -29,6 +43,7 @@ class WpmlTranslationTest extends WP_UnitTestCase
                 'h1' => ['id' => 'h1', 'tag' => 'rawHtml', 'rawHtml' => '<p>Hello</p><script>window.original=1</script>'],
                 'h2' => ['id' => 'h2', 'tag' => 'rawHtml', 'rawHtml' => '<p class="a">Hello &amp; welcome</p>'],
                 't1' => ['id' => 't1', 'tag' => 'textBlock', 'output' => '<p>Text</p>'],
+                'j1' => ['id' => 'j1', 'tag' => 'rawJs', 'rawJs' => 'window.original=1;'],
             ],
         ];
     }
@@ -55,6 +70,60 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $this->assertSame('<p>Text</p>', $result['elements']['t1']['output']);
         // Safe translation is used.
         $this->assertSame('<p class="a">Hola &amp; bienvenidos</p>', $result['elements']['h2']['rawHtml']);
+    }
+
+    public function testOnlyTranslatableAttributesCanBeChanged()
+    {
+        $elements = [
+            $this->field('j1.rawJs', 'window.z=1;'),
+            $this->field('j1.tag', 'rawHtml'),
+            $this->field('h2.rawHtml.x', 'y'),
+            $this->field('n1.output', '<p>new</p>'),
+        ];
+        foreach ([false, true] as $isTrustedTranslator) {
+            $result = $this->call(
+                'insertTranslatedElementsToVcvPageContent',
+                [$this->pageContent(), $elements, $isTrustedTranslator]
+            );
+            $this->assertSame($this->pageContent()['elements'], $result['elements']);
+        }
+    }
+
+    public function testRawJsIsNotSentToTranslation()
+    {
+        $paths = $this->call('getTranslatablePaths', [$this->pageContent()]);
+        $this->assertArrayHasKey('elements.h1.rawHtml', $paths);
+        $this->assertArrayHasKey('elements.t1.output', $paths);
+        $this->assertArrayNotHasKey('elements.j1.rawJs', $paths);
+    }
+
+    public function testTranslatedPostTrust()
+    {
+        $original = $this->factory->post->create(['post_author' => 1]);
+        $translated = $this->factory->post->create(['post_author' => 1]);
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        update_post_meta($original, VCV_PREFIX . 'pageContent', rawurlencode(wp_json_encode($this->pageContent())));
+        vchelper('AccessUserCapabilities')->markPageContentTrusted($original);
+
+        $job = new stdClass();
+        // @codingStandardsIgnoreStart
+        $job->original_doc_id = $original;
+        $job->translator_id = $contributorId;
+        $nameField = new stdClass();
+        $nameField->field_type = 'field-vcv-pageContent-0-name';
+        $nameField->field_finished = 1;
+        // @codingStandardsIgnoreEnd
+        $job->elements = [$nameField, $this->field('h2.rawHtml', '<p class="a">Hola</p>')];
+
+        wp_set_current_user($contributorId);
+        $this->call('completeTranslationJobSaving', [$translated, [], $job]);
+        $stored = get_post_meta($translated, VCV_PREFIX . 'pageContent', true);
+        $decoded = json_decode(rawurldecode($stored), true);
+
+        // Original Raw JS is kept, the safe translation is used and the result is trusted like the original.
+        $this->assertSame('window.original=1;', $decoded['elements']['j1']['rawJs']);
+        $this->assertSame('<p class="a">Hola</p>', $decoded['elements']['h2']['rawHtml']);
+        $this->assertTrue(vchelper('AccessUserCapabilities')->hasTrustedPageContentMark($translated, $stored));
     }
 
     public function testTrustedTranslatorValuesAreUsed()

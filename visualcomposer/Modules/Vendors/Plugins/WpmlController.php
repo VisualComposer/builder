@@ -240,31 +240,56 @@ class WpmlController extends Container implements Module
             return $translatedPostId;
         }
 
+        $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
         // @codingStandardsIgnoreLine
-        $pageContent = get_post_meta($job->original_doc_id, VCV_PREFIX . 'pageContent', true);
-        $pageContent = json_decode(rawurldecode($pageContent), true);
+        $originalId = $job->original_doc_id;
+        $originalPageContent = get_post_meta($originalId, VCV_PREFIX . 'pageContent', true);
+        $isTrustedOriginal = $userCapabilitiesHelper->isPageContentTrusted($originalId, $originalPageContent);
+        $pageContent = json_decode(rawurldecode($originalPageContent), true);
+        if (!is_array($pageContent) || !isset($pageContent['elements']) || !is_array($pageContent['elements'])) {
+            return $translatedPostId;
+        }
 
-        // @codingStandardsIgnoreLine
-        $translatorId = isset($job->translator_id) ? (int)$job->translator_id : 0;
-        $isTrustedTranslator = $translatorId && user_can($translatorId, 'unfiltered_html');
         $pageContent = $this->insertTranslatedElementsToVcvPageContent(
             $pageContent,
             $job->elements,
-            $isTrustedTranslator
+            $this->isTrustedTranslator($job)
         );
+        if (!$isTrustedOriginal) {
+            $pageContent = $userCapabilitiesHelper->sanitizeUntrustedElements($pageContent);
+        }
 
         $pageContent = rawurlencode(wp_json_encode($pageContent));
         update_post_meta($translatedPostId, VCV_PREFIX . 'pageContent', $pageContent);
 
-        $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
-        // @codingStandardsIgnoreLine
-        if ($isTrustedTranslator && $userCapabilitiesHelper->isPageContentTrusted($job->original_doc_id)) {
+        // Translated values were checked, so the translation is as trusted as the original.
+        if ($isTrustedOriginal) {
             $userCapabilitiesHelper->markPageContentTrusted($translatedPostId);
         } else {
             $userCapabilitiesHelper->unmarkPageContentTrusted($translatedPostId);
         }
 
         return $translatedPostId;
+    }
+
+    /**
+     * Check if the translation job was done by a user with the unfiltered_html capability.
+     *
+     * @param object $job
+     *
+     * @return bool
+     */
+    protected function isTrustedTranslator($job)
+    {
+        // @codingStandardsIgnoreLine
+        $translatorId = isset($job->translator_id) ? (int)$job->translator_id : 0;
+        if (!$translatorId || !user_can($translatorId, 'unfiltered_html')) {
+            return false;
+        }
+        // The job may be completed by someone else than the assigned translator.
+        $currentUserId = get_current_user_id();
+
+        return !$currentUserId || $currentUserId === $translatorId || current_user_can('unfiltered_html');
     }
 
     /**
@@ -287,20 +312,50 @@ class WpmlController extends Container implements Module
     }
 
     /**
-     * Check if a translated value can be used as it is, when the translator has no unfiltered_html capability.
+     * Get the value to save from a translator without the unfiltered_html capability.
+     * The sanitized value is used when sanitizing only changed how the value is written,
+     * null is returned when it would remove something, then the original value is kept.
      *
      * @param mixed $value
      *
-     * @return bool
+     * @return string|null
      */
-    protected function isSafeTranslation($value)
+    protected function getSafeTranslation($value)
     {
         if (!is_string($value)) {
-            return false;
+            return null;
         }
         $sanitized = vchelper('AccessUserCapabilities')->sanitizeUntrustedElements($value);
+        if ($sanitized === $value) {
+            return $value;
+        }
+        $decode = function ($html) {
+            return html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        };
 
-        return $sanitized === $value || $sanitized === wp_kses_normalize_entities($value);
+        return $decode($sanitized) === $decode($value) ? $sanitized : null;
+    }
+
+    /**
+     * Get the paths of the attributes that are sent to translation.
+     *
+     * @param array $pageContent
+     *
+     * @return array
+     */
+    protected function getTranslatablePaths($pageContent)
+    {
+        $paths = [];
+        foreach ($pageContent['elements'] as $elementId => $valueElement) {
+            if (!is_array($valueElement)) {
+                continue;
+            }
+            foreach ($this->getElementTranslation($valueElement, [$elementId]) as $translation) {
+                $paths[ 'elements.' . implode('.', $translation['path']) ] = true;
+            }
+        }
+
+        return $paths;
     }
 
     /**
@@ -318,6 +373,8 @@ class WpmlController extends Container implements Module
     protected function insertTranslatedElementsToVcvPageContent($pageContent, $elements, $isTrustedTranslator = false)
     {
         $dataHelper = vchelper('Data');
+        // Only attributes that were sent to translation can be changed.
+        $translatablePaths = $this->getTranslatablePaths($pageContent);
 
         foreach ($elements as $field) {
             // @codingStandardsIgnoreLine
@@ -339,9 +396,15 @@ class WpmlController extends Container implements Module
                     0,
                     -2
                 );
+                if (!isset($translatablePaths[ $path ])) {
+                    continue;
+                }
                 // @codingStandardsIgnoreLine
                 $value = base64_decode($field->field_data_translated);
-                if (!$isTrustedTranslator && !$this->isSafeTranslation($value)) {
+                if (!$isTrustedTranslator) {
+                    $value = $this->getSafeTranslation($value);
+                }
+                if (!is_string($value)) {
                     continue;
                 }
 
@@ -396,7 +459,8 @@ class WpmlController extends Container implements Module
     {
         $translations = [];
         foreach ($element as $attributeKey => $attributeValue) {
-            $translatableAttributes = $this->localizationsHelper->getTranslatableAttributes($element);
+            $localizationsHelper = $this->localizationsHelper ? $this->localizationsHelper : vchelper('Localizations');
+            $translatableAttributes = $localizationsHelper->getTranslatableAttributes($element);
 
             $path = $initialPath;
             $path[] = $attributeKey;
