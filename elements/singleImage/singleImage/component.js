@@ -16,8 +16,9 @@ const getShortcodeUrlAttribute = (name, value) => {
   return `${name}="${escapeHtmlAttribute(url)}"`
 }
 const getShortcodeTextAttribute = (name, value) => `${name}="${escapeShortcodeAttribute(value)}"`
-// The noscript markup is saved as it is: keep brackets as entities so they can't form a shortcode.
-const escapeNoscriptAttribute = (value) => escapeHtmlAttribute(value).replace(/\[/g, '&#91;').replace(/\]/g, '&#93;')
+// The noscript markup is saved as it is: keep brackets as entities so they can't form a shortcode, and write
+// quotes as &#34; because normalizeHtml() rewrites &quot; inside url(...) text.
+const escapeNoscriptAttribute = (value) => escapeHtmlAttribute(value).replace(/&quot;/g, '&#34;').replace(/\[/g, '&#91;').replace(/\]/g, '&#93;')
 
 export default class SingleImageElement extends vcvAPI.elementComponent {
   promise = null

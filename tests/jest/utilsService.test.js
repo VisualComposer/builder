@@ -77,6 +77,13 @@ describe('Test utilsService', () => {
       expect(container.firstChild.getAttribute('title')).toBe('url($`) url($&)')
     })
 
+    test('Utils Service normalizeHtml keeps numeric quote entities in noscript url() text', () => {
+      // Single Image writes noscript quotes as &#34;: &quot; inside url(...) is rewritten to a single quote.
+      const result = utils.normalizeHtml('<figure><noscript><img alt="url(&#34;draft&#34;)"></noscript></figure>')
+      expect(result).toBe('<figure><noscript><img alt="url(&#34;draft&#34;)"></noscript></figure>')
+      expect(utils.normalizeHtml('<figure><noscript><img alt="url(&quot;draft&quot;)"></noscript></figure>')).toContain('url(\'draft\')')
+    })
+
     test('Utils Service escapeCssUrl', () => {
       expect(utils.escapeCssUrl('https://example.com/a.jpg?x=1&y=2')).toBe('https://example.com/a.jpg?x=1&y=2')
       expect(utils.escapeCssUrl('a b\'c"d(e)f\\g<h>i\nj')).toBe('a%20b%27c%22d%28e%29f%5Cg%3Ch%3Ei%0Aj')
