@@ -2,6 +2,9 @@ import React from 'react'
 import classNames from 'classnames'
 import ReactDOMServer from 'react-dom/server'
 import PropTypes from 'prop-types'
+import { getService } from 'vc-cake'
+
+const { escapeHtmlAttribute, escapeCssUrl } = getService('utils')
 
 export default class ImageSlideshowBackground extends React.Component {
   static propTypes = {
@@ -36,15 +39,15 @@ export default class ImageSlideshowBackground extends React.Component {
           })
           const props = {
             style: {
-              backgroundImage: `url(${imgData.full})`
+              backgroundImage: `url(${escapeCssUrl(imgData.full)})`
             }
           }
           const imgKey = `${reactKey}-${customKey}`
           if (deviceData.lazyLoad) {
             props['data-vcvs-html'] = `
-              <div class="vce-asset-background-slider-item vcv-lozad" data-background-image="${imgData.full}"></div>
+              <div class="vce-asset-background-slider-item vcv-lozad" data-background-image="${escapeHtmlAttribute(escapeCssUrl(imgData.full))}"></div>
               <noscript>
-                <div class="vce-asset-background-slider-item" style="background-image: url(${imgData.full}); visibility: visible;"></div>
+                <div class="vce-asset-background-slider-item" style="background-image: url(${escapeHtmlAttribute(escapeCssUrl(imgData.full))}); visibility: visible;"></div>
               </noscript>
             `
           }
@@ -54,7 +57,7 @@ export default class ImageSlideshowBackground extends React.Component {
         images.forEach((imgData, index) => {
           const props = {
             style: {
-              backgroundImage: `url(${this.getPublicImage(imgData)})`
+              backgroundImage: `url(${escapeCssUrl(this.getPublicImage(imgData))})`
             }
           }
           const itemClasses = classNames({
@@ -63,9 +66,9 @@ export default class ImageSlideshowBackground extends React.Component {
           })
           if (deviceData.lazyLoad) {
             props['data-vcvs-html'] = `
-              <div class="vce-asset-background-slider-item vcv-lozad" data-background-image="${this.getPublicImage(imgData)}"></div>
+              <div class="vce-asset-background-slider-item vcv-lozad" data-background-image="${escapeHtmlAttribute(escapeCssUrl(this.getPublicImage(imgData)))}"></div>
               <noscript>
-                <div class="vce-asset-background-slider-item" style="background-image: url(${this.getPublicImage(imgData)}); visibility: visible;"></div>
+                <div class="vce-asset-background-slider-item" style="background-image: url(${escapeHtmlAttribute(escapeCssUrl(this.getPublicImage(imgData)))}); visibility: visible;"></div>
               </noscript>
             `
           }

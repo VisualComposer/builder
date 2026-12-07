@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { getService } from 'vc-cake'
 
 const vcvAPI = getService('api')
+const { escapeCssUrl } = getService('utils')
 
 export default class SimpleImageSlider extends vcvAPI.elementComponent {
   render () {
@@ -100,7 +101,7 @@ export default class SimpleImageSlider extends vcvAPI.elementComponent {
         itemProps['data-photoswipe-item'] = `photoswipe-${id}`
       }
 
-      customProps.style = { backgroundImage: `url(${imgSrc})` }
+      customProps.style = { backgroundImage: `url(${escapeCssUrl(imgSrc)})` }
 
       if (image.filter && image.filter !== 'normal') {
         imgClasses += ` vce-image-filter--${image.filter}`

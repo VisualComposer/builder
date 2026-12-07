@@ -243,4 +243,62 @@ class HelpersImageTest extends WP_UnitTestCase
 
         // Not sure about testing this method as it requires to resize a real images
     }
+
+    public function testParseImageEscapesAttributes()
+    {
+        $helper = vchelper('Image');
+        $cases = [
+            'class="x" data-width="1" data-height="1" src="/missing.jpg" alt="a data-default-image=\'true" title=" q=1 onerror=x "',
+            'class="x" data-width="1" data-height="1" src="/m$0x.jpg?a=$0 onerror=x"',
+            'class="x" data-width="1" data-height="1" src="/m.jpg" onerror="x" data-ok="1"',
+        ];
+        foreach ($cases as $attributes) {
+            $output = $helper->parseImage(['[vcvSingleImage ' . $attributes . ']', $attributes]);
+            $document = new DOMDocument();
+            // @codingStandardsIgnoreLine
+            @$document->loadHTML('<body>' . $output . '</body>');
+            $image = $document->getElementsByTagName('img')->item(0);
+            $this->assertNotNull($image, $output);
+            foreach ($image->attributes as $attribute) {
+                $this->assertContains(
+                    $attribute->name,
+                    ['class', 'width', 'height', 'alt', 'title', 'src', 'srcset', 'data-src', 'data-ok'],
+                    $output
+                );
+            }
+        }
+        $output = $helper->parseImage(
+            [
+                '',
+                'class="x" data-width="1" data-height="1" src="/m.jpg" alt="Tom &amp; Jerry\'s" title=\'Say "hi"\'',
+            ]
+        );
+        $this->assertStringContainsString('alt="Tom &amp; Jerry&#039;s"', $output);
+        $this->assertStringContainsString('title="Say &quot;hi&quot;"', $output);
+        // Text saved by the editor keeps quotes, brackets and backslashes as entities encoded twice.
+        $output = $helper->parseImage(
+            [
+                '',
+                'class="x" data-width="1" data-height="1" src="/m.jpg" alt="Tom&amp;#39;s &amp;quot;caf&eacute;&amp;quot; &amp;#91;draft &amp;amp; more&amp;#93;" title="C:&amp;#92;new"',
+            ]
+        );
+        $this->assertStringContainsString('alt="Tom&#039;s &quot;café&quot; &#091;draft &amp; more&#093;"', $output);
+        $document = new DOMDocument();
+        // @codingStandardsIgnoreLine
+        @$document->loadHTML('<?xml encoding="UTF-8"><body>' . $output . '</body>');
+        $image = $document->getElementsByTagName('img')->item(0);
+        $this->assertSame('Tom\'s "café" [draft & more]', $image->getAttribute('alt'));
+        $this->assertSame('C:\\new', $image->getAttribute('title'));
+        // Sizes other than 0-4 digits are left to the original shortcode.
+        foreach (['-1', '99999', '300px'] as $size) {
+            $attributes = 'class="x" data-width="' . $size . '" data-height="1" src="/m.jpg"';
+            $this->assertSame('[vcvSingleImage ' . $attributes . ']', $helper->parseImage(['[vcvSingleImage ' . $attributes . ']', $attributes]));
+        }
+        // IPv6 hosts keep their brackets, the rest of the URL stays encoded.
+        $output = $helper->parseImage(['', 'class="x" data-width="1" data-height="1" src="http://%5B2001:db8::1%5D/a%5B1%5D.jpg"']);
+        $this->assertStringContainsString('src="http://[2001:db8::1]/a%5B1%5D.jpg"', $output);
+        // URL placeholders are kept.
+        $output = $helper->parseImage(['', 'class="x" data-width="1" data-height="1" src="[vcvUploadUrl]/a.jpg"']);
+        $this->assertStringContainsString('src="[vcvUploadUrl]/a.jpg"', $output);
+    }
 }

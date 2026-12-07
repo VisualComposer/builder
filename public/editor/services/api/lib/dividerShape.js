@@ -1,6 +1,9 @@
 import React from 'react'
 import PropTypes from 'prop-types'
 import shapes from './shapes'
+import { getService } from 'vc-cake'
+
+const { escapeCssUrl } = getService('utils')
 
 export default class DividerShape extends React.Component {
   static propTypes = {
@@ -214,7 +217,7 @@ export default class DividerShape extends React.Component {
     } else if (fillType === 'image') {
       const imageId = `image-el-${id}-${deviceKey}-${position}`
       let html = svgUnitContent
-      const backgroundImageUrl = `url(${backgroundImage})`
+      const backgroundImageUrl = `url(${escapeCssUrl(backgroundImage)})`
       const percentage = width.replace('%', '')
       const imageProps = {}
       imageProps.style = {

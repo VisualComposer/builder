@@ -1,6 +1,9 @@
 import React from 'react'
 import classNames from 'classnames'
 import PropTypes from 'prop-types'
+import { getService } from 'vc-cake'
+
+const { escapeHtmlAttribute } = getService('utils')
 
 export default class VideoEmbedBackground extends React.Component {
   static propTypes = {
@@ -29,11 +32,11 @@ export default class VideoEmbedBackground extends React.Component {
       if (deviceData.lazyLoad) {
         const videoElementString = `
           <video class="vce-asset-video-embed-player vcv-lozad" playsinline="${playsInline}" loop="true" autoplay="true" muted="true">
-            <source data-src="${videoData.url}" type="video/mp4" />
+            <source data-src="${escapeHtmlAttribute(videoData.url)}" type="video/mp4" />
           </video>
           <noscript>
             <video class="vce-asset-video-embed-player" playsinline="${playsInline}" loop="true" autoplay="true" muted="true">
-              <source src="${videoData.url}" type="video/mp4" />
+              <source src="${escapeHtmlAttribute(videoData.url)}" type="video/mp4" />
             </video>
           </noscript>
         `
