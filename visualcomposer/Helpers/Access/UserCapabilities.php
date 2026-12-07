@@ -358,7 +358,7 @@ class UserCapabilities implements Helper
         $attributes = '';
         if (!empty($matches[2])) {
             $decoded = json_decode($matches[2], true);
-            if (!is_array($decoded)) {
+            if (!is_array($decoded) || !$this->hasPlainKeys($decoded)) {
                 return '';
             }
             $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -371,6 +371,27 @@ class UserCapabilities implements Helper
         }
 
         return '<!-- ' . $matches[1] . 'wp:vcv-gutenberg-blocks/dynamic-field-block ' . $attributes . $matches[3] . '-->';
+    }
+
+    /**
+     * Check that all keys of dynamic field data are plain names.
+     *
+     * @param array $data
+     *
+     * @return bool
+     */
+    protected function hasPlainKeys($data)
+    {
+        foreach ($data as $key => $item) {
+            if (!is_int($key) && !preg_match('/^[A-Za-z0-9_-]+$/', $key)) {
+                return false;
+            }
+            if (is_array($item) && !$this->hasPlainKeys($item)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
