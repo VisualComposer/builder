@@ -16,7 +16,11 @@ class Image implements Helper
     {
         if (isset($matches[1])) {
             $attributes = $this->parseShortcodeAttributes($matches[1]);
-            if (!isset($attributes['src'], $attributes['data-width'], $attributes['data-height'])) {
+            if (
+                !isset($attributes['src'], $attributes['data-width'], $attributes['data-height'])
+                || !preg_match('/^[0-9]{0,4}$/', $attributes['data-width'])
+                || !preg_match('/^[0-9]{0,4}$/', $attributes['data-height'])
+            ) {
                 return $matches[0];
             }
             $width = (int)$attributes['data-width'];
@@ -49,13 +53,27 @@ class Image implements Helper
         if (!is_array($parsed)) {
             return $attributes;
         }
-        $allowed = ['class', 'src', 'alt', 'title'];
+        // The attributes the Single Image element writes.
+        $allowed = [
+            'class',
+            'src',
+            'alt',
+            'title',
+            'data-src',
+            'data-width',
+            'data-height',
+            'data-img-src',
+            'data-attachment-id',
+            'data-default-image',
+            'data-dynamic',
+            'data-dynamic-natural-size',
+        ];
         foreach ($parsed as $name => $value) {
             if (!is_string($name) || !is_string($value)) {
                 continue;
             }
             $name = strtolower($name);
-            if (!in_array($name, $allowed, true) && !preg_match('/^data-[a-z0-9-]+$/', $name)) {
+            if (!in_array($name, $allowed, true)) {
                 continue;
             }
             $attributes[ $name ] = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -237,17 +255,33 @@ class Image implements Helper
             if (!$dynamic && in_array($name, ['data-width', 'data-height'], true)) {
                 $name = substr($name, 5);
             }
-            $escaped = $name === 'data-img-src' ? esc_url($value) : esc_attr($value);
+            $escaped = $name === 'data-img-src' ? $this->escapeImageUrl($value) : esc_attr($value);
             $output[] = $name . '="' . $escaped . '"';
         }
         if ($isLazyload) {
-            $output[] = 'data-src="' . esc_url(set_url_scheme($src)) . '"';
+            $output[] = 'data-src="' . $this->escapeImageUrl(set_url_scheme($src)) . '"';
             $output[] = 'src=""';
         } else {
-            $output[] = 'src="' . esc_url(set_url_scheme($src)) . '"';
+            $output[] = 'src="' . $this->escapeImageUrl(set_url_scheme($src)) . '"';
         }
 
         return trim($newSrc) . ' ' . implode(' ', $output) . ' ';
+    }
+
+    /**
+     * Escape an image URL; URL placeholders that are replaced later ([vcvUploadUrl], |!|...) are kept as they are.
+     *
+     * @param string $url
+     *
+     * @return string
+     */
+    protected function escapeImageUrl($url)
+    {
+        if (preg_match('/^(\[vcv[A-Za-z]+\]|\|!\|)/', $url)) {
+            return esc_attr($url);
+        }
+
+        return esc_url($url);
     }
 
     /**

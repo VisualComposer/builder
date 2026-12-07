@@ -21,7 +21,6 @@ const getShortcodeTextAttribute = (name, value) => {
   if (!/^[^[\]]*(?:\[[^[\]]*\][^[\]]*)*$/.test(text)) {
     text = text.replace(/[[\]]/g, '')
   }
-  text = text.replace(/src=/g, 'src =')
   let quote = '"'
   if (text.includes('"')) {
     if (text.includes('\'')) {
