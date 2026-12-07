@@ -128,7 +128,7 @@ class WpmlTranslationTest extends WP_UnitTestCase
         ];
         $result = $this->call('insertTranslatedElementsToVcvPageContent', [$pageContent, $elements, false]);
         $this->assertSame('Office', $result['elements']['i1']['image']['urls'][0]['alt']);
-        $this->assertSame('Madrid, Espa&ntilde;a', $result['elements']['i1']['image']['urls'][0]['caption']);
+        $this->assertSame('Madrid, España', $result['elements']['i1']['image']['urls'][0]['caption']);
         $result = $this->call(
             'insertTranslatedElementsToVcvPageContent',
             [$pageContent, [$this->field('i1.image.urls.0.alt', "L'oficina")], false]
@@ -141,6 +141,25 @@ class WpmlTranslationTest extends WP_UnitTestCase
             );
             $this->assertSame('Office', $result['elements']['i1']['image']['urls'][0]['alt'], $alt);
         }
+    }
+
+    public function testDirectImageObjectTextMustBePlainText()
+    {
+        $pageContent = [
+            'elements' => [
+                'i1' => ['id' => 'i1', 'tag' => 'singleImage', 'image' => ['id' => 5, 'full' => 'a.jpg', 'alt' => 'Office', 'title' => 'T']],
+                'i2' => ['id' => 'i2', 'tag' => 'singleImage', 'image' => [['id' => 6, 'full' => 'b.jpg', 'alt' => 'Desk']]],
+            ],
+        ];
+        $elements = [
+            $this->field('i1.image.alt', 'Dijo "hola"'),
+            $this->field('i1.image.title', 'Dijo "hola"'),
+            $this->field('i2.image.0.alt', 'Dijo "hola"'),
+        ];
+        $result = $this->call('insertTranslatedElementsToVcvPageContent', [$pageContent, $elements, false]);
+        $this->assertSame('Office', $result['elements']['i1']['image']['alt']);
+        $this->assertSame('T', $result['elements']['i1']['image']['title']);
+        $this->assertSame('Desk', $result['elements']['i2']['image'][0]['alt']);
     }
 
     public function testLinkTitleIsNotImageText()

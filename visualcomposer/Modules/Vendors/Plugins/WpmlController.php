@@ -355,35 +355,50 @@ class WpmlController extends Container implements Module
     }
 
     /**
-     * Image alt, title and caption values (elements.<id>.<attribute>.urls.<n>.<key>)
-     * are placed into HTML attributes by the editor.
+     * Image alt, title and caption values are placed into HTML attributes by the editor.
+     * An image object has alt/caption (or full) next to the title, a link object only has a title.
      *
+     * @param array $pageContent
      * @param string $path
      *
      * @return bool
      */
-    protected function isAttributeText($path)
+    protected function isImageText($pageContent, $path)
     {
         $parts = explode('.', $path);
-        $count = count($parts);
+        $key = array_pop($parts);
+        if (!in_array($key, ['alt', 'title', 'caption'], true)) {
+            return false;
+        }
+        if ($key !== 'title') {
+            return true;
+        }
+        $parent = $pageContent;
+        array_shift($parts); // elements
+        $parent = isset($parent['elements']) ? $parent['elements'] : [];
+        foreach ($parts as $part) {
+            if (!is_array($parent) || !isset($parent[ $part ])) {
+                return false;
+            }
+            $parent = $parent[ $part ];
+        }
 
-        return $count > 4
-            && $parts[ $count - 3 ] === 'urls'
-            && in_array($parts[ $count - 1 ], ['alt', 'title', 'caption'], true);
+        return is_array($parent)
+            && (array_key_exists('alt', $parent) || array_key_exists('caption', $parent) || isset($parent['full']));
     }
 
     /**
-     * Check that a value is plain text without markup or double quotes (the editor writes it in double-quoted
-     * attributes), also after decoding character references.
+     * Get a translated value as plain text with character references decoded,
+     * or null if it has markup or double quotes (the editor writes it in double-quoted attributes).
      *
      * @param mixed $value
      *
-     * @return bool
+     * @return string|null
      */
-    protected function isPlainText($value)
+    protected function getPlainText($value)
     {
         if (!is_string($value)) {
-            return false;
+            return null;
         }
         $decoded = $value;
         for ($i = 0; $i < 3; $i++) {
@@ -392,7 +407,6 @@ class WpmlController extends Container implements Module
                 function ($matches) {
                     $isHex = strtolower($matches[1][0]) === 'x';
                     $code = $isHex ? hexdec(substr($matches[1], 1)) : (int)$matches[1];
-
                     if ($code <= 0 || $code >= 0x110000) {
                         return '';
                     }
@@ -403,8 +417,11 @@ class WpmlController extends Container implements Module
             );
             $decoded = html_entity_decode($decoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
+        if (preg_match('/[<>"`]/', $decoded) || vchelper('AccessUserCapabilities')->hasCodeShortcode($decoded)) {
+            return null;
+        }
 
-        return !preg_match('/[<>"`]/', $decoded);
+        return $decoded;
     }
 
     /**
@@ -473,8 +490,8 @@ class WpmlController extends Container implements Module
                 // @codingStandardsIgnoreLine
                 $value = base64_decode($field->field_data_translated);
                 if (!$isTrustedTranslator) {
-                    $isRejected = $this->isAttributeText($path) && !$this->isPlainText($value);
-                    $value = $isRejected ? null : $this->getSafeTranslation($value);
+                    $isImageText = $this->isImageText($pageContent, $path);
+                    $value = $isImageText ? $this->getPlainText($value) : $this->getSafeTranslation($value);
                 }
                 if (!is_string($value)) {
                     continue;
