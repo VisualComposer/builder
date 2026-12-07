@@ -275,6 +275,20 @@ class HelpersImageTest extends WP_UnitTestCase
         );
         $this->assertStringContainsString('alt="Tom &amp; Jerry&#039;s"', $output);
         $this->assertStringContainsString('title="Say &quot;hi&quot;"', $output);
+        // Text saved by the editor keeps quotes, brackets and backslashes as entities encoded twice.
+        $output = $helper->parseImage(
+            [
+                '',
+                'class="x" data-width="1" data-height="1" src="/m.jpg" alt="Tom&amp;#39;s &amp;quot;caf&eacute;&amp;quot; &amp;#91;draft &amp;amp; more&amp;#93;" title="C:&amp;#92;new"',
+            ]
+        );
+        $this->assertStringContainsString('alt="Tom&#039;s &quot;café&quot; &#091;draft &amp; more&#093;"', $output);
+        $document = new DOMDocument();
+        // @codingStandardsIgnoreLine
+        @$document->loadHTML('<?xml encoding="UTF-8"><body>' . $output . '</body>');
+        $image = $document->getElementsByTagName('img')->item(0);
+        $this->assertSame('Tom\'s "café" [draft & more]', $image->getAttribute('alt'));
+        $this->assertSame('C:\\new', $image->getAttribute('title'));
         // Sizes other than 0-4 digits are left to the original shortcode.
         foreach (['-1', '99999', '300px'] as $size) {
             $attributes = 'class="x" data-width="' . $size . '" data-height="1" src="/m.jpg"';

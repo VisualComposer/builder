@@ -52,6 +52,31 @@ describe('Test utilsService', () => {
       expect(img.getAttribute('alt')).toBe(text)
     })
 
+    test('Utils Service escapeShortcodeAttribute keeps text through normalizeHtml', () => {
+      const texts = ['Tom\'s "café" [draft & more]', 'Edition [draft', '&quot; <b>', 'C:\\new \\x22', '']
+      texts.forEach((text) => {
+        const shortcode = `[vcvSingleImage alt="${utils.escapeShortcodeAttribute(text)}" ]`
+        const saved = utils.normalizeHtml(`<figure><img class="vcvhelper" data-vcvs-html="${utils.escapeHtmlAttribute(shortcode)}"></figure>`)
+        // The saved shortcode has no quote or bracket inside the value.
+        const match = saved.match(/^<figure>\[vcvSingleImage alt="([^"'[\]]*)" \]<\/figure>$/)
+        expect(match).not.toBe(null)
+        // PHP decodes the value once and esc_attr() keeps the entities.
+        const decoder = document.createElement('textarea')
+        decoder.innerHTML = match[1]
+        const container = document.createElement('div')
+        container.innerHTML = `<img alt="${decoder.value.replace(/</g, '&lt;').replace(/>/g, '&gt;')}">`
+        expect(container.querySelector('img').getAttribute('alt')).toBe(text)
+      })
+    })
+
+    test('Utils Service normalizeHtml keeps url() text as it is', () => {
+      const result = utils.normalizeHtml('<div title="url($`) url($&amp;)" style="background-image: url(&quot;a.jpg&quot;)"></div>')
+      const container = document.createElement('div')
+      container.innerHTML = result
+      expect(container.firstChild.attributes.length).toBe(2)
+      expect(container.firstChild.getAttribute('title')).toBe('url($`) url($&)')
+    })
+
     test('Utils Service escapeCssUrl', () => {
       expect(utils.escapeCssUrl('https://example.com/a.jpg?x=1&y=2')).toBe('https://example.com/a.jpg?x=1&y=2')
       expect(utils.escapeCssUrl('a b\'c"d(e)f\\g<h>i\nj')).toBe('a%20b%27c%22d%28e%29f%5Cg%3Ch%3Ei%0Aj')

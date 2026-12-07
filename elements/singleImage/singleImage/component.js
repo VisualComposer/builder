@@ -3,12 +3,11 @@ import { getService } from 'vc-cake'
 
 const vcvAPI = getService('api')
 const renderProcessor = getService('renderProcessor')
-const { getBlockRegexp, parseDynamicBlock, escapeHtmlAttribute } = getService('utils')
+const { getBlockRegexp, parseDynamicBlock, escapeHtmlAttribute, escapeShortcodeAttribute } = getService('utils')
 const blockRegexp = getBlockRegexp()
 const dataManager = getService('dataManager')
 
-// The shortcode string is saved as text, so its attribute values are decoded once more
-// than element attributes and quotes can't be kept as entities there.
+// The shortcode string is parsed once more as HTML (normalizeHtml) and saved as text.
 const getShortcodeUrlAttribute = (name, value) => {
   const url = String(value).replace(/[\s"'`<>|[\]\\]/g, (char) => {
     const encoded = encodeURIComponent(char)
@@ -16,21 +15,9 @@ const getShortcodeUrlAttribute = (name, value) => {
   })
   return `${name}="${escapeHtmlAttribute(url)}"`
 }
-const getShortcodeTextAttribute = (name, value) => {
-  let text = String(value)
-  if (!/^[^[\]]*(?:\[[^[\]]*\][^[\]]*)*$/.test(text)) {
-    text = text.replace(/[[\]]/g, '')
-  }
-  let quote = '"'
-  if (text.includes('"')) {
-    if (text.includes('\'')) {
-      text = text.replace(/"/g, '\'')
-    } else {
-      quote = '\''
-    }
-  }
-  return `${name}=${quote}${escapeHtmlAttribute(text)}${quote}`
-}
+const getShortcodeTextAttribute = (name, value) => `${name}="${escapeShortcodeAttribute(value)}"`
+// The noscript markup is saved as it is: keep brackets as entities so they can't form a shortcode.
+const escapeNoscriptAttribute = (value) => escapeHtmlAttribute(value).replace(/\[/g, '&#91;').replace(/\]/g, '&#93;')
 
 export default class SingleImageElement extends vcvAPI.elementComponent {
   promise = null
@@ -272,7 +259,7 @@ export default class SingleImageElement extends vcvAPI.elementComponent {
     shortcode += ` ${getShortcodeTextAttribute('alt', alt)} ${getShortcodeTextAttribute('title', title)} ]`
     if (!dataManager.get('isWpNativeLazyLoadExist')) {
       shortcode += `<noscript>
-        <img class="${escapeHtmlAttribute(classes)}" src="${escapeHtmlAttribute(src)}" width="${escapeHtmlAttribute(this.state.parsedWidth || 0)}" height="${escapeHtmlAttribute(this.state.parsedHeight || 0)}" alt="${escapeHtmlAttribute(alt)}" title="${escapeHtmlAttribute(title)}" />
+        <img class="${escapeNoscriptAttribute(classes)}" src="${escapeNoscriptAttribute(src)}" width="${escapeNoscriptAttribute(this.state.parsedWidth || 0)}" height="${escapeNoscriptAttribute(this.state.parsedHeight || 0)}" alt="${escapeNoscriptAttribute(alt)}" title="${escapeNoscriptAttribute(title)}" />
       </noscript>`
     }
 

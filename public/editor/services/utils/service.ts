@@ -179,6 +179,21 @@ const API = {
     }
     return String(value).replace(/[&"'<>`]/g, (char) => entities[char])
   },
+  // Escape a text value for a double-quoted attribute of a shortcode built inside data-vcvs-html.
+  // normalizeHtml() parses that markup once, so &, quotes, brackets and backslashes are encoded twice: the saved shortcode
+  // keeps them as entities (they can't end the value or the shortcode), PHP decodes them once and esc_attr()
+  // keeps the resulting entities, so the browser shows the original text.
+  escapeShortcodeAttribute (value:unknown):string {
+    const entities:{[key:string]:string} = {
+      '&': '&amp;',
+      '"': '&quot;',
+      '\'': '&#39;',
+      '[': '&#91;',
+      ']': '&#93;',
+      '\\': '&#92;'
+    }
+    return API.escapeHtmlAttribute(String(value).replace(/[&"'[\]\\]/g, (char) => entities[char]))
+  },
   // Percent-encode characters that could end a CSS url() value
   escapeCssUrl (value:unknown):string {
     return String(value).replace(/[\s"'()\\<>]/g, (char) => {
@@ -247,7 +262,7 @@ const API = {
     if (encodedUrls && encodedUrls.length) {
       const decodedUrls = encodedUrls.map(url => url.replace(/&quot;/g, '\''))
       encodedUrls.forEach((url, i) => {
-        html = html.replace(url, decodedUrls[i])
+        html = html.replace(url, () => decodedUrls[i])
       })
     }
 
