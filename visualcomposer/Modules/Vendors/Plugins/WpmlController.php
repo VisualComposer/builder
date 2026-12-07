@@ -355,6 +355,55 @@ class WpmlController extends Container implements Module
     }
 
     /**
+     * Image alt, title and caption values are placed into HTML attributes by the editor.
+     *
+     * @param string $path
+     *
+     * @return bool
+     */
+    protected function isAttributeText($path)
+    {
+        $parts = explode('.', $path);
+
+        return count($parts) > 3 && in_array(end($parts), ['alt', 'title', 'caption'], true);
+    }
+
+    /**
+     * Check that a value is plain text without markup or double quotes (the editor writes it in double-quoted
+     * attributes), also after decoding character references.
+     *
+     * @param mixed $value
+     *
+     * @return bool
+     */
+    protected function isPlainText($value)
+    {
+        if (!is_string($value)) {
+            return false;
+        }
+        $decoded = $value;
+        for ($i = 0; $i < 3; $i++) {
+            $decoded = preg_replace_callback(
+                '/&#(x[0-9a-f]+|[0-9]+);?/i',
+                function ($matches) {
+                    $isHex = strtolower($matches[1][0]) === 'x';
+                    $code = $isHex ? hexdec(substr($matches[1], 1)) : (int)$matches[1];
+
+                    if ($code <= 0 || $code >= 0x110000) {
+                        return '';
+                    }
+
+                    return html_entity_decode('&#' . $code . ';', ENT_QUOTES, 'UTF-8');
+                },
+                $decoded
+            );
+            $decoded = html_entity_decode($decoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+
+        return !preg_match('/[<>"`]/', $decoded);
+    }
+
+    /**
      * Get the paths of the attributes that are sent to translation.
      *
      * @param array $pageContent
@@ -420,7 +469,8 @@ class WpmlController extends Container implements Module
                 // @codingStandardsIgnoreLine
                 $value = base64_decode($field->field_data_translated);
                 if (!$isTrustedTranslator) {
-                    $value = $this->getSafeTranslation($value);
+                    $isRejected = $this->isAttributeText($path) && !$this->isPlainText($value);
+                    $value = $isRejected ? null : $this->getSafeTranslation($value);
                 }
                 if (!is_string($value)) {
                     continue;

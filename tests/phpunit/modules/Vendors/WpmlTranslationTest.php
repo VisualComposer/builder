@@ -111,6 +111,38 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $this->assertArrayNotHasKey('elements.i1.image.urls.0.full', $paths);
     }
 
+    public function testImageTextMustBePlainText()
+    {
+        $pageContent = [
+            'elements' => [
+                'i1' => [
+                    'id' => 'i1',
+                    'tag' => 'singleImage',
+                    'image' => ['urls' => [['id' => 5, 'full' => 'a.jpg', 'alt' => 'Office', 'caption' => 'Madrid']]],
+                ],
+            ],
+        ];
+        $elements = [
+            $this->field('i1.image.urls.0.alt', '<b title=" onerror=window.z=1 x=">Hola</b>'),
+            $this->field('i1.image.urls.0.caption', 'Madrid, Espa&ntilde;a'),
+        ];
+        $result = $this->call('insertTranslatedElementsToVcvPageContent', [$pageContent, $elements, false]);
+        $this->assertSame('Office', $result['elements']['i1']['image']['urls'][0]['alt']);
+        $this->assertSame('Madrid, Espa&ntilde;a', $result['elements']['i1']['image']['urls'][0]['caption']);
+        $result = $this->call(
+            'insertTranslatedElementsToVcvPageContent',
+            [$pageContent, [$this->field('i1.image.urls.0.alt', "L'oficina")], false]
+        );
+        $this->assertSame("L'oficina", $result['elements']['i1']['image']['urls'][0]['alt']);
+        foreach (['Oficina &quot;x&quot;', 'Oficina &#34 x', 'Oficina <i>x</i>'] as $alt) {
+            $result = $this->call(
+                'insertTranslatedElementsToVcvPageContent',
+                [$pageContent, [$this->field('i1.image.urls.0.alt', $alt)], false]
+            );
+            $this->assertSame('Office', $result['elements']['i1']['image']['urls'][0]['alt'], $alt);
+        }
+    }
+
     public function testRawJsIsNotSentToTranslation()
     {
         $paths = $this->call('getTranslatablePaths', [$this->pageContent()]);
