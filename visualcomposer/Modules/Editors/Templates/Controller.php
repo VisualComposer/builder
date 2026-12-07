@@ -133,7 +133,8 @@ class Controller extends Container implements Module
     ) {
         // Template data is saved like editor data, so the same unfiltered_html requirement as the editor applies.
         $haveAccess = $currentUserAccessHelper->wpAll('edit_posts', 'unfiltered_html')
-            ->part('editor_content')->can('user_templates_management')->get();
+            ->part('editor_content')->can('user_templates_management')->get()
+            && current_user_can('unfiltered_html');
         if ($haveAccess) {
             $templateId = $editorTemplatesHelper->create($type);
             if ($templateId) {

@@ -78,15 +78,39 @@ const calculate = (expression) => {
   }
   return result
 }
-const resolveExpression = /resolve\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g
 const resolveArithmetic = (value) => {
-  return value.replace(resolveExpression, (resolveCall, expression) => {
-    try {
-      return String(calculate(expression))
-    } catch (e) {
-      return resolveCall
+  const marker = 'resolve('
+  let result = ''
+  let index = 0
+  let start = value.indexOf(marker)
+  while (start !== -1) {
+    // Find the matching closing parenthesis.
+    let depth = 1
+    let end = start + marker.length
+    while (end < value.length && depth > 0) {
+      if (value[end] === '(') {
+        depth++
+      } else if (value[end] === ')') {
+        depth--
+      }
+      end++
     }
-  })
+    if (depth > 0) {
+      break
+    }
+    const resolveCall = value.slice(start, end)
+    let replacement = resolveCall
+    try {
+      replacement = String(calculate(value.slice(start + marker.length, end - 1)))
+    } catch (e) {
+      // Not arithmetic, left as it is.
+    }
+    result += value.slice(index, start) + replacement
+    index = end
+    start = value.indexOf(marker, end)
+  }
+
+  return result + value.slice(index)
 }
 
 const plugin = postcss.plugin('postcss-math', () => {
