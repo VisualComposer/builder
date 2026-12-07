@@ -300,6 +300,13 @@ class WpmlTranslationTest extends WP_UnitTestCase
         $this->assertFalse(vchelper('AccessUserCapabilities')->hasCodeShortcode(rawurldecode($stored)));
     }
 
+    public function testDynamicFieldMarkersWithSpecialCharactersAreKept()
+    {
+        $value = '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"Tom\'s & Jerry","url":"a/b"} -->'
+            . 'Tom\'s<!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
+        $this->assertIsString($this->call('getSafeTranslation', [$value]));
+    }
+
     public function testTrustedTranslatorValuesAreUsed()
     {
         $elements = [$this->field('h1.rawHtml', '<p>Hola</p><script>window.original=1</script>')];

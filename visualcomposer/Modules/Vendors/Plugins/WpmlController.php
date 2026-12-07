@@ -334,6 +334,14 @@ class WpmlController extends Container implements Module
         // Compare with the value written the same way, so only removed content counts.
         $expected = strpos($value, '<') !== false ? $userCapabilitiesHelper->rewriteHtml($value) : $value;
         $decode = function ($html) {
+            // Dynamic field marker JSON escapes HTML-relevant characters as \uXXXX.
+            $html = preg_replace_callback(
+                '/\\\\u([0-9a-fA-F]{4})/',
+                function ($matches) {
+                    return html_entity_decode('&#x' . $matches[1] . ';', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                },
+                $html
+            );
             $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             // Inline styles are written again with other spacing and without the last semicolon.
             $html = preg_replace('/\s*([:;])\s*/', '$1', $html);
