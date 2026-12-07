@@ -118,6 +118,11 @@ class WpmlController extends Container implements Module
             100,
             2
         );
+        /** @see WpmlController::addRawHtmlTranslatableAttribute */
+        $this->addFilter(
+            'vcv:helpers:localizations:i18n:element:attributes:rawHtml',
+            'addRawHtmlTranslatableAttribute'
+        );
         /** @see WpmlController::overrideLayoutWithTranslation */
         $this->addFilter(
             'vcv:addons:themeBuilder:getLayoutId',
@@ -239,23 +244,78 @@ class WpmlController extends Container implements Module
         $pageContent = get_post_meta($job->original_doc_id, VCV_PREFIX . 'pageContent', true);
         $pageContent = json_decode(rawurldecode($pageContent), true);
 
-        $pageContent = $this->insertTranslatedElementsToVcvPageContent($pageContent, $job->elements);
+        // @codingStandardsIgnoreLine
+        $translatorId = isset($job->translator_id) ? (int)$job->translator_id : 0;
+        $isTrustedTranslator = $translatorId && user_can($translatorId, 'unfiltered_html');
+        $pageContent = $this->insertTranslatedElementsToVcvPageContent(
+            $pageContent,
+            $job->elements,
+            $isTrustedTranslator
+        );
 
         $pageContent = rawurlencode(wp_json_encode($pageContent));
         update_post_meta($translatedPostId, VCV_PREFIX . 'pageContent', $pageContent);
+
+        $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
+        // @codingStandardsIgnoreLine
+        if ($isTrustedTranslator && $userCapabilitiesHelper->isPageContentTrusted($job->original_doc_id)) {
+            $userCapabilitiesHelper->markPageContentTrusted($translatedPostId);
+        } else {
+            $userCapabilitiesHelper->unmarkPageContentTrusted($translatedPostId);
+        }
 
         return $translatedPostId;
     }
 
     /**
+     * Send the Raw HTML element code to translation.
+     *
+     * @param array $attributes
+     *
+     * @return array
+     */
+    protected function addRawHtmlTranslatableAttribute($attributes)
+    {
+        if (!is_array($attributes)) {
+            $attributes = [];
+        }
+        if (!in_array('rawHtml', $attributes, true)) {
+            $attributes[] = 'rawHtml';
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Check if a translated value can be used as it is, when the translator has no unfiltered_html capability.
+     *
+     * @param mixed $value
+     *
+     * @return bool
+     */
+    protected function isSafeTranslation($value)
+    {
+        if (!is_string($value)) {
+            return false;
+        }
+        $sanitized = vchelper('AccessUserCapabilities')->sanitizeUntrustedElements($value);
+
+        return $sanitized === $value || $sanitized === wp_kses_normalize_entities($value);
+    }
+
+    /**
      * Insert translated elements to vcv-pageContent.
+     *
+     * Values from a translator without the unfiltered_html capability are used only if they are safe,
+     * otherwise the original value is kept.
      *
      * @param string $pageContent
      * @param array $elements
+     * @param bool $isTrustedTranslator
      *
      * @return string
      */
-    protected function insertTranslatedElementsToVcvPageContent($pageContent, $elements)
+    protected function insertTranslatedElementsToVcvPageContent($pageContent, $elements, $isTrustedTranslator = false)
     {
         $dataHelper = vchelper('Data');
 
@@ -281,6 +341,9 @@ class WpmlController extends Container implements Module
                 );
                 // @codingStandardsIgnoreLine
                 $value = base64_decode($field->field_data_translated);
+                if (!$isTrustedTranslator && !$this->isSafeTranslation($value)) {
+                    continue;
+                }
 
                 $dataHelper->set($pageContent, $path, $value);
             }
