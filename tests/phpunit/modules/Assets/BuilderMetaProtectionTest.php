@@ -114,6 +114,25 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
             '<p>Call resolve&#40;value) to finish.</p>',
             $helper->sanitizeUntrustedElements('<p>Call resolve(value) to finish.</p>')
         );
+        // Dynamic field markers are kept with checked attributes, other comments are removed.
+        $dynamic = '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"type":"string","value":"post_title"} -->'
+            . 'Title<!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
+        $this->assertSame($dynamic, $helper->sanitizeUntrustedElements($dynamic));
+        foreach (
+            [
+                '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"\\" onmouseover=x a=\\""} -->T',
+                '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"--><img src=x onerror=x>"} -->T',
+                '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"a b=1":"x"} -->T',
+            ] as $crafted
+        ) {
+            $sanitized = $helper->sanitizeUntrustedElements($crafted);
+            preg_match('/^<!-- wp:vcv-gutenberg-blocks\/dynamic-field-block (.*?) -->T/', $sanitized, $matches);
+            $this->assertNotEmpty($matches, $crafted);
+            // No "=", "<" or ">" in the marker data, so it can't add attributes or close the comment.
+            $this->assertSame(0, preg_match('/[=<>]/', $matches[1]), $crafted);
+        }
+        $this->assertSame('T', $helper->sanitizeUntrustedElements('<!-- wp:vcv-gutenberg-blocks/dynamic-field-block x -->T'));
+        $this->assertSame('<p>x</p>', $helper->sanitizeUntrustedElements('<!-- note --><p>x</p>'));
         // Editor helper data attributes are removed.
         $this->assertStringNotContainsString(
             'data-vcvs-html',
