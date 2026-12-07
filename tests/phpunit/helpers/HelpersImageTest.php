@@ -294,6 +294,9 @@ class HelpersImageTest extends WP_UnitTestCase
             $attributes = 'class="x" data-width="' . $size . '" data-height="1" src="/m.jpg"';
             $this->assertSame('[vcvSingleImage ' . $attributes . ']', $helper->parseImage(['[vcvSingleImage ' . $attributes . ']', $attributes]));
         }
+        // IPv6 hosts keep their brackets, the rest of the URL stays encoded.
+        $output = $helper->parseImage(['', 'class="x" data-width="1" data-height="1" src="http://%5B2001:db8::1%5D/a%5B1%5D.jpg"']);
+        $this->assertStringContainsString('src="http://[2001:db8::1]/a%5B1%5D.jpg"', $output);
         // URL placeholders are kept.
         $output = $helper->parseImage(['', 'class="x" data-width="1" data-height="1" src="[vcvUploadUrl]/a.jpg"']);
         $this->assertStringContainsString('src="[vcvUploadUrl]/a.jpg"', $output);

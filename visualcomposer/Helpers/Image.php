@@ -76,7 +76,12 @@ class Image implements Helper
             if (!in_array($name, $allowed, true)) {
                 continue;
             }
-            $attributes[ $name ] = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if (in_array($name, ['src', 'data-src', 'data-img-src'], true)) {
+                // The editor percent-encodes brackets in URLs; an IPv6 host needs them back.
+                $value = preg_replace('/^((?:https?:)?\/\/)%5B([0-9a-f:.]+)%5D/i', '$1[$2]', $value);
+            }
+            $attributes[ $name ] = $value;
         }
 
         return $attributes;
