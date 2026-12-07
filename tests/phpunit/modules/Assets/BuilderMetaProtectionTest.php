@@ -112,6 +112,8 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         );
         $this->assertFalse($helper->hasCodeShortcode($helper->sanitizeUntrustedElements('[vcvSingleImage src="x" onerror="y"]')));
         $this->assertFalse($helper->hasCodeShortcode($helper->sanitizeUntrustedElements('&#91vcv_widgets key="x"&#93;')));
+        $this->assertTrue($helper->hasCodeShortcode('[vcv_widgets=ignored key=WP_Widget_Text]'));
+        $this->assertSame('a b', $helper->sanitizeUntrustedElements('a [vcv_widgets=ignored key=WP_Widget_Text]b'));
         $this->assertSame('[vcvUploadUrl]/a.jpg', $helper->sanitizeUntrustedElements('[vcvUploadUrl]/a.jpg'));
         // Shortcodes created by removing quotes are removed too.
         foreach (
