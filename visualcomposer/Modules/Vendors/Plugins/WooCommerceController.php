@@ -251,17 +251,10 @@ class WooCommerceController extends Container implements Module
      */
     protected function isCategory($isArchive)
     {
-        if (!$isArchive) {
-            return false;
-        }
-        if (is_product_category()) {
-            return false;
-        }
-        if (is_shop() && vchelper('Options')->get('headerFooterSettingsPageType-woocommerce-shop')) {
-            return false;
-        }
+        $hasOwnSettings = is_product_category()
+            || (is_shop() && vchelper('Options')->get('headerFooterSettingsPageType-woocommerce-shop'));
 
-        return true;
+        return $isArchive && !$hasOwnSettings;
     }
 
     /**
