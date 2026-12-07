@@ -180,6 +180,8 @@ class WpmlTranslationTest extends WP_UnitTestCase
                 '&#91;vcv_encoded_shortcode&#93;PHNjcmlwdD4=&#91;/vcv_encoded_shortcode&#93;',
                 '<p>&lsqb;&#x76;cv_widgets key="x"&rsqb;</p>',
                 '&amp;#91;vcv_encoded_shortcode]x',
+                '&amp;#91vcv_encoded_shortcode]x',
+                '&#x5bvcv_widgets]',
             ] as $translation
         ) {
             $elements = [$this->field('h2.rawHtml', $translation), $this->field('t1.output', $translation)];
@@ -232,6 +234,39 @@ class WpmlTranslationTest extends WP_UnitTestCase
             // The original is trusted, so the translation is too.
             $this->assertTrue(vchelper('AccessUserCapabilities')->hasTrustedPageContentMark($translated, $stored), $name);
         }
+        wp_set_current_user(0);
+    }
+
+    public function testUntrustedSourceIsSanitizedAndTargetUnmarked()
+    {
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        $original = $this->factory->post->create(['post_author' => $contributorId]);
+        update_post_meta($original, '_edit_last', $contributorId);
+        $translated = $this->factory->post->create(['post_author' => 1]);
+        update_post_meta($original, VCV_PREFIX . 'pageContent', rawurlencode(wp_json_encode($this->pageContent())));
+        // The target was trusted before.
+        update_post_meta($translated, VCV_PREFIX . 'pageContent', rawurlencode(wp_json_encode($this->pageContent())));
+        vchelper('AccessUserCapabilities')->markPageContentTrusted($translated);
+
+        $job = new stdClass();
+        // @codingStandardsIgnoreStart
+        $job->original_doc_id = $original;
+        $job->translator_id = $contributorId;
+        $nameField = new stdClass();
+        $nameField->field_type = 'field-vcv-pageContent-0-name';
+        $nameField->field_finished = 1;
+        // @codingStandardsIgnoreEnd
+        $job->elements = [$nameField, $this->field('h2.rawHtml', '<p class="a">Hola</p>')];
+
+        wp_set_current_user($contributorId);
+        $this->call('completeTranslationJobSaving', [$translated, [], $job]);
+        $stored = get_post_meta($translated, VCV_PREFIX . 'pageContent', true);
+        $elements = json_decode(rawurldecode($stored), true)['elements'];
+
+        $this->assertSame('', $elements['j1']['rawJs']);
+        $this->assertStringNotContainsString('<script', $elements['h1']['rawHtml']);
+        $this->assertSame('<p class="a">Hola</p>', $elements['h2']['rawHtml']);
+        $this->assertFalse(vchelper('AccessUserCapabilities')->hasTrustedPageContentMark($translated, $stored));
         wp_set_current_user(0);
     }
 

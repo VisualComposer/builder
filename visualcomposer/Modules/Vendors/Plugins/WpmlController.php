@@ -329,6 +329,20 @@ class WpmlController extends Container implements Module
         // Also after entity decoding, as the editor decodes entities when it parses the HTML.
         $decodedValue = $value;
         for ($i = 0; $i < 3; $i++) {
+            // Browsers also decode numeric references without the closing semicolon.
+            $decodedValue = preg_replace_callback(
+                '/&#(x[0-9a-f]+|[0-9]+);?/i',
+                function ($matches) {
+                    $code = strtolower($matches[1][0]) === 'x' ? hexdec(substr($matches[1], 1)) : (int)$matches[1];
+
+                    if ($code <= 0 || $code >= 0x110000) {
+                        return '';
+                    }
+
+                    return html_entity_decode('&#' . $code . ';', ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                },
+                $decodedValue
+            );
             $decodedValue = html_entity_decode($decodedValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
         if (preg_match('/\[\s*\/?\s*vcv_/i', $decodedValue)) {
