@@ -55,15 +55,32 @@ class JsEnqueueController extends Container implements Module
         }
     }
 
+    /**
+     * Move legacy local JS to the footer JS meta.
+     * It is moved only when the post author and last editor have the unfiltered_html capability,
+     * otherwise the legacy value is removed.
+     */
     protected function migrateSourceJs()
     {
         $sourceId = get_the_ID();
-        $localJs = get_post_meta($sourceId, 'vcv-settingsLocalJs', true);
-        if (!empty($localJs)) {
-            $localJs = '<script type="text/javascript">' . $localJs . '</script>';
-            update_post_meta($sourceId, 'vcv-settingsLocalJsFooter', $localJs);
-            delete_post_meta($sourceId, 'vcv-settingsLocalJs');
+        if (!$sourceId) {
+            return;
         }
+        $localJs = get_post_meta($sourceId, 'vcv-settingsLocalJs', true);
+        if (empty($localJs)) {
+            return;
+        }
+        if (is_string($localJs) && vchelper('AccessUserCapabilities')->isContentAuthorTrusted($sourceId)) {
+            $localJs = '<script type="text/javascript">' . $localJs . '</script>';
+            // The value is checked against the post author above, not against the current visitor.
+            $keepValue = function () use ($localJs) {
+                return $localJs;
+            };
+            add_filter('sanitize_post_meta_vcv-settingsLocalJsFooter', $keepValue, PHP_INT_MAX);
+            update_post_meta($sourceId, 'vcv-settingsLocalJsFooter', $localJs);
+            remove_filter('sanitize_post_meta_vcv-settingsLocalJsFooter', $keepValue, PHP_INT_MAX);
+        }
+        delete_post_meta($sourceId, 'vcv-settingsLocalJs');
     }
 
     /**

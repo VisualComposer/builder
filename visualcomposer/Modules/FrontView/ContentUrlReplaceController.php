@@ -194,7 +194,16 @@ class ContentUrlReplaceController extends Container implements Module
             if ($this->replaceCount > 0) {
                 $encodedPageContent = wp_json_encode($decodedPageContent);
                 $encodedPageContent = rawurlencode($encodedPageContent);
+                $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
+                $wasTrusted = $userCapabilitiesHelper->hasTrustedPageContentMark($sourceId, $pageContent);
                 update_post_meta($sourceId, VCV_PREFIX . 'pageContent', $encodedPageContent);
+                if ($wasTrusted) {
+                    $userCapabilitiesHelper->markPageContentTrusted($sourceId);
+                }
+                // Runs after the editor data was checked, so check the rewritten data again.
+                if (!$userCapabilitiesHelper->isPageContentTrusted($sourceId, $encodedPageContent)) {
+                    $encodedPageContent = $userCapabilitiesHelper->sanitizeUntrustedPageContent($encodedPageContent);
+                }
                 $response['data'] = $encodedPageContent;
             }
         }

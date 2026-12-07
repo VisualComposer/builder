@@ -1,4 +1,3 @@
-/* eslint-disable no-eval */
 import vcCake from 'vc-cake'
 import postcss from 'postcss'
 import postcssCustomProps from 'postcss-custom-properties'
@@ -21,6 +20,99 @@ mainPlugins.push(colorBlend())
 mainPlugins.push(cssNano({
   preset: 'default'
 }))
+// resolve() in styles: only numbers, + - * / %, unary minus and parentheses are calculated, no code is run.
+const operations = {
+  '+': (a, b) => a + b,
+  '-': (a, b) => a - b,
+  '*': (a, b) => a * b,
+  '/': (a, b) => a / b,
+  '%': (a, b) => a % b
+}
+const calculate = (expression) => {
+  const tokens = expression.match(/\d*\.?\d+|[-+*/%()]/g) || []
+  if (tokens.join('') !== expression.replace(/\s+/g, '')) {
+    throw new Error('Not an arithmetic expression')
+  }
+  let position = 0
+  const parsePrimary = () => {
+    const token = tokens[position++]
+    if (token === '-') {
+      return -parsePrimary()
+    }
+    if (token === '+') {
+      return parsePrimary()
+    }
+    if (token === '(') {
+      const value = parseSum()
+      if (tokens[position++] !== ')') {
+        throw new Error('Missing )')
+      }
+      return value
+    }
+    if (token === undefined || isNaN(token)) {
+      throw new Error('Number expected')
+    }
+    return parseFloat(token)
+  }
+  const parseProduct = () => {
+    let value = parsePrimary()
+    while (['*', '/', '%'].includes(tokens[position])) {
+      const operator = tokens[position++]
+      const right = parsePrimary()
+      value = operations[operator](value, right)
+    }
+    return value
+  }
+  const parseSum = () => {
+    let value = parseProduct()
+    while (['+', '-'].includes(tokens[position])) {
+      const operator = tokens[position++]
+      const right = parseProduct()
+      value = operations[operator](value, right)
+    }
+    return value
+  }
+  const result = parseSum()
+  if (position !== tokens.length) {
+    throw new Error('Unexpected token')
+  }
+  return result
+}
+const resolveArithmetic = (value) => {
+  const marker = 'resolve('
+  let result = ''
+  let index = 0
+  let start = value.indexOf(marker)
+  while (start !== -1) {
+    // Find the matching closing parenthesis.
+    let depth = 1
+    let end = start + marker.length
+    while (end < value.length && depth > 0) {
+      if (value[end] === '(') {
+        depth++
+      } else if (value[end] === ')') {
+        depth--
+      }
+      end++
+    }
+    if (depth > 0) {
+      break
+    }
+    const resolveCall = value.slice(start, end)
+    let replacement = resolveCall
+    try {
+      replacement = String(calculate(value.slice(start + marker.length, end - 1)))
+    } catch (e) {
+      // Not arithmetic, left as it is.
+    }
+    result += value.slice(index, start) + replacement
+    index = end
+    start = value.indexOf(marker, end)
+  }
+
+  return result + value.slice(index)
+}
+
 const plugin = postcss.plugin('postcss-math', () => {
   return (css) => {
     // Transform CSS AST here
@@ -41,9 +133,7 @@ const plugin = postcss.plugin('postcss-math', () => {
       if (!node[nodeProp] || node[nodeProp].indexOf(match) === -1) {
         return
       }
-      const temp = node[nodeProp].replace(/([^)]+)$/, '')
-      const newValue = window.eval('var resolve=function(s) { return window.eval(s)+\'\'; }; ' + temp) + ''
-      node[nodeProp] = node[nodeProp].replace(temp, newValue)
+      node[nodeProp] = resolveArithmetic(node[nodeProp])
     })
   }
 })

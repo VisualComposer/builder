@@ -76,10 +76,15 @@ class RevisionController extends Container implements Module
 
     protected function updateRevisionMeta($revisionId)
     {
+        // Editor data and page design options are saved only for users with the unfiltered_html capability.
+        if (!current_user_can('unfiltered_html')) {
+            return;
+        }
         $requestHelper = vchelper('Request');
         $vcvdata = $requestHelper->input('vcv-data');
 
         update_metadata('post', $revisionId, VCV_PREFIX . 'pageContent', $vcvdata);
+        vchelper('AccessUserCapabilities')->markPageContentTrusted($revisionId);
 
         update_metadata(
             'post',
@@ -106,7 +111,15 @@ class RevisionController extends Container implements Module
         $pageContent = get_metadata('post', $revision->ID, VCV_PREFIX . 'pageContent', true);
 
         if (!empty($pageContent)) {
-            update_post_meta($postId, VCV_PREFIX . 'pageContent', $pageContent);
+            $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
+            // Trust of the revision itself (its mark, or its author and the post), not of the post it's restored to.
+            $isTrusted = $userCapabilitiesHelper->hasTrustedPageContentMark($revision->ID, $pageContent)
+                || $userCapabilitiesHelper->isContentAuthorTrusted($revision->ID);
+            if (!$isTrusted) {
+                $pageContent = $userCapabilitiesHelper->sanitizeUntrustedPageContent($pageContent);
+            }
+            update_post_meta($postId, VCV_PREFIX . 'pageContent', wp_slash($pageContent));
+            $userCapabilitiesHelper->markPageContentTrusted($postId);
         }
     }
 }
