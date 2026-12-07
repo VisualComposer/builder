@@ -18,9 +18,9 @@ class UserCapabilities implements Helper
     protected const ATTRIBUTE_BREAKOUT = '/["\'`][^=]*=/';
 
     /**
-     * Plugin shortcodes that output code or markup from their attributes and content.
+     * Plugin shortcodes (vcv_*, vcvSingleImage) that output code or markup from their attributes and content.
      */
-    protected const CODE_SHORTCODES = '/\[\s*\/?\s*(vcv_encoded_shortcode|vcv_widgets|vcvSingleImage)(?=[\s\]\/])/i';
+    protected const CODE_SHORTCODES = '/\[\s*\/?\s*(vcv_[a-z0-9_]+|vcvSingleImage)(?=[\s\]\/])/i';
 
     protected static $prefixedCapabilities = [];
 
