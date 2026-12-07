@@ -13,9 +13,9 @@ use VisualComposer\Framework\Illuminate\Support\Helper;
 class UserCapabilities implements Helper
 {
     /**
-     * A quote followed by an attribute name and "=", e.g. `x" onclick=` or `x"/onclick=`.
+     * A quote with an "=" after it: plain text that could close an attribute and start another one.
      */
-    const ATTRIBUTE_BREAKOUT = '/["\'`][\s\/]*[^\s"\'`>\/=<]+\s*=/';
+    const ATTRIBUTE_BREAKOUT = '/["\'`][^=]*=/';
 
     protected static $prefixedCapabilities = [];
 
@@ -282,9 +282,9 @@ class UserCapabilities implements Helper
         if (preg_match('/^\s*(https?:)?\/\//i', $value)) {
             return str_replace("'", '%27', esc_url_raw(trim($value)));
         }
-        // Plain values must not close an attribute and start another one.
-        if (preg_match(self::ATTRIBUTE_BREAKOUT, $value)) {
-            return str_replace(['"', "'", '`'], '', $value);
+        // Plain values must not close an attribute and start another one, also not after entity decoding.
+        if (preg_match(self::ATTRIBUTE_BREAKOUT, html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) {
+            return preg_replace('/["\'`]|&(quot|apos|#0*3[49]|#x0*2[27]);?/i', '', $value);
         }
 
         return $value;
@@ -302,26 +302,44 @@ class UserCapabilities implements Helper
     protected function sanitizeUntrustedHtml($value)
     {
         $value = wp_kses_post($value);
-        if (class_exists('WP_HTML_Tag_Processor')) {
-            $processor = new \WP_HTML_Tag_Processor($value);
-            while ($processor->next_tag()) {
-                foreach ((array)$processor->get_attribute_names_with_prefix('') as $name) {
-                    $attributeValue = $processor->get_attribute($name);
-                    if (is_string($attributeValue)) {
-                        $processor->set_attribute($name, $attributeValue);
-                    }
-                }
-            }
-            $value = $processor->get_updated_html();
-        }
+        // Comments are not needed in element data, their content is not checked below.
+        $value = preg_replace('/<!--.*?(-->|$)/s', '', $value);
         $parts = preg_split('/(<[^>]*>)/', $value, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($parts as $index => $part) {
-            if ($index % 2 === 0 && preg_match(self::ATTRIBUTE_BREAKOUT, $part)) {
+            if ($index % 2 === 0) {
+                // Text: quotes as entities show the same.
                 $parts[ $index ] = str_replace(['"', "'", '`'], ['&quot;', '&#039;', '&#096;'], $part);
+            } else {
+                // Tag: attribute values with escaped quotes.
+                $parts[ $index ] = $this->escapeTagAttributes($part);
             }
         }
 
         return implode('', $parts);
+    }
+
+    /**
+     * Write the attributes of a tag again, each value in double quotes with escaped quotes.
+     *
+     * @param string $tag
+     *
+     * @return string
+     */
+    protected function escapeTagAttributes($tag)
+    {
+        if (!preg_match('/^<([a-zA-Z][^\s\/>]*)(.*?)(\/?)>$/s', $tag, $matches)) {
+            return $tag;
+        }
+        $attributes = '';
+        foreach (wp_kses_hair($matches[2], wp_allowed_protocols()) as $name => $attribute) {
+            if ($attribute['vless'] === 'y') {
+                $attributes .= ' ' . $name;
+            } else {
+                $attributes .= ' ' . $name . '="' . esc_attr($attribute['value']) . '"';
+            }
+        }
+
+        return '<' . $matches[1] . $attributes . ($matches[3] ? ' /' : '') . '>';
     }
 
     /**
