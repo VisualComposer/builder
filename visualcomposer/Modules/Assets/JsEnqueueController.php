@@ -63,7 +63,7 @@ class JsEnqueueController extends Container implements Module
     protected function migrateSourceJs()
     {
         $sourceId = get_the_ID();
-        if (!$sourceId) {
+        if (!$sourceId || defined('VCV_AJAX_REQUEST_CALL')) {
             return;
         }
         $localJs = get_post_meta($sourceId, 'vcv-settingsLocalJs', true);

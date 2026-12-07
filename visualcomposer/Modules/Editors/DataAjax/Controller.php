@@ -86,8 +86,9 @@ class Controller extends Container implements Module
     }
 
     /**
-     * Remove Raw JS code and filter Raw HTML code of elements in page data
-     * that was saved by a user without the unfiltered_html capability.
+     * Sanitize page data (editor data) that was not saved by a user with the unfiltered_html capability:
+     * Raw JS code is removed, HTML in element attributes goes through wp_kses_post
+     * and script URLs are removed.
      *
      * @param string $data
      *
@@ -102,22 +103,43 @@ class Controller extends Container implements Module
         if (!is_array($decoded)) {
             return '';
         }
-        if (empty($decoded['elements']) || !is_array($decoded['elements'])) {
-            return $data;
-        }
-        foreach ($decoded['elements'] as $id => $element) {
-            if (!is_array($element) || !isset($element['tag'])) {
-                continue;
-            }
-            if ($element['tag'] === 'rawJs' && isset($element['rawJs'])) {
-                $decoded['elements'][$id]['rawJs'] = '';
-            } elseif ($element['tag'] === 'rawHtml' && isset($element['rawHtml'])) {
-                $decoded['elements'][$id]['rawHtml'] = is_string($element['rawHtml'])
-                    ? wp_kses_post($element['rawHtml']) : '';
+        if (isset($decoded['elements']) && is_array($decoded['elements'])) {
+            foreach ($decoded['elements'] as $id => $element) {
+                if (is_array($element) && isset($element['tag']) && $element['tag'] === 'rawJs') {
+                    $decoded['elements'][$id]['rawJs'] = '';
+                }
             }
         }
+        $decoded = $this->sanitizeUntrustedValue($decoded);
 
         return rawurlencode(wp_json_encode($decoded));
+    }
+
+    /**
+     * @param mixed $value
+     *
+     * @return mixed
+     */
+    protected function sanitizeUntrustedValue($value)
+    {
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $value[ $key ] = $this->sanitizeUntrustedValue($item);
+            }
+
+            return $value;
+        }
+        if (!is_string($value)) {
+            return $value;
+        }
+        if (preg_match('/^[\x00-\x20]*(javascript|vbscript|data)\s*:/i', $value)) {
+            return '';
+        }
+        if (strpos($value, '<') !== false) {
+            return wp_kses_post($value);
+        }
+
+        return $value;
     }
 
     /**
@@ -185,7 +207,7 @@ class Controller extends Container implements Module
         $data = '';
         if ($post) {
             $data = $this->getContentData($sourceId, $post);
-            if (!empty($data) && !vchelper('AccessUserCapabilities')->isCurrentContentTrusted($sourceId)) {
+            if (!empty($data) && !vchelper('AccessUserCapabilities')->isPageContentTrusted($sourceId, $data)) {
                 $data = $this->sanitizeUntrustedContentData($data);
             }
             // @codingStandardsIgnoreLine
@@ -454,6 +476,11 @@ class Controller extends Container implements Module
         $data = $requestHelper->input('vcv-data');
 
         update_metadata('post', $sourceId, VCV_PREFIX . 'pageContent', $data);
+        if (current_user_can('unfiltered_html')) {
+            vchelper('AccessUserCapabilities')->markPageContentTrusted($sourceId);
+        } else {
+            vchelper('AccessUserCapabilities')->unmarkPageContentTrusted($sourceId);
+        }
 
         update_metadata(
             'post',

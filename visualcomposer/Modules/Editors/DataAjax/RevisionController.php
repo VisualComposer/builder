@@ -76,10 +76,15 @@ class RevisionController extends Container implements Module
 
     protected function updateRevisionMeta($revisionId)
     {
+        // Editor data and page design options can be saved only by users who can use the editor.
+        if (!current_user_can('unfiltered_html')) {
+            return;
+        }
         $requestHelper = vchelper('Request');
         $vcvdata = $requestHelper->input('vcv-data');
 
         update_metadata('post', $revisionId, VCV_PREFIX . 'pageContent', $vcvdata);
+        vchelper('AccessUserCapabilities')->markPageContentTrusted($revisionId);
 
         update_metadata(
             'post',
@@ -106,7 +111,14 @@ class RevisionController extends Container implements Module
         $pageContent = get_metadata('post', $revision->ID, VCV_PREFIX . 'pageContent', true);
 
         if (!empty($pageContent)) {
-            update_post_meta($postId, VCV_PREFIX . 'pageContent', $pageContent);
+            $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
+            $isTrusted = $userCapabilitiesHelper->isPageContentTrusted($revision->ID, $pageContent);
+            update_post_meta($postId, VCV_PREFIX . 'pageContent', wp_slash($pageContent));
+            if ($isTrusted) {
+                $userCapabilitiesHelper->markPageContentTrusted($postId);
+            } else {
+                $userCapabilitiesHelper->unmarkPageContentTrusted($postId);
+            }
         }
     }
 }

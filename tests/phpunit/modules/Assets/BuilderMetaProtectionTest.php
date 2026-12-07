@@ -86,6 +86,47 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $this->assertStringNotContainsString('<script', $elements['html1']['rawHtml']);
         $this->assertStringContainsString('<p class="x">html</p>', $elements['html1']['rawHtml']);
         $this->assertSame('<p>text</p>', $elements['text1']['output']);
+        $this->assertStringNotContainsString('onerror', $elements['text2']['output']);
+        $this->assertSame('', $elements['link1']['link']['url']);
+    }
+
+    public function testEditorDataSavedByTrustedUserIsUnchanged()
+    {
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        $postId = $this->factory->post->create(['post_author' => $contributorId, 'post_status' => 'pending']);
+        update_post_meta($postId, VCV_PREFIX . 'pageContent', $this->pageContent());
+
+        // Saved through the editor by an administrator.
+        wp_set_current_user(1);
+        vchelper('AccessUserCapabilities')->markPageContentTrusted($postId);
+        $result = $this->getEditorData($postId);
+        $this->assertSame($this->pageContent(), $result['data']);
+
+        // Changed afterwards by something else.
+        update_post_meta($postId, VCV_PREFIX . 'pageContent', $this->pageContent('window.z=1;'));
+        $elements = $this->getEditorElements($postId);
+        $this->assertSame('', $elements['js1']['rawJs']);
+    }
+
+    public function testRevisionMetaIsNotSavedForUntrustedUser()
+    {
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        $postId = $this->factory->post->create(['post_author' => $contributorId, 'post_status' => 'draft']);
+        $revisionId = $this->factory->post->create(
+            ['post_type' => 'revision', 'post_parent' => $postId, 'post_status' => 'inherit', 'post_author' => $contributorId]
+        );
+        $method = new ReflectionMethod(\VisualComposer\Modules\Editors\DataAjax\RevisionController::class, 'updateRevisionMeta');
+        $method->setAccessible(true);
+        vchelper('Request')->setData(['vcv-data' => $this->pageContent()]);
+
+        wp_set_current_user($contributorId);
+        $method->invoke(vcapp(\VisualComposer\Modules\Editors\DataAjax\RevisionController::class), $revisionId);
+        $this->assertEmpty(get_metadata('post', $revisionId, VCV_PREFIX . 'pageContent', true));
+
+        wp_set_current_user(1);
+        $method->invoke(vcapp(\VisualComposer\Modules\Editors\DataAjax\RevisionController::class), $revisionId);
+        $this->assertSame($this->pageContent(), get_metadata('post', $revisionId, VCV_PREFIX . 'pageContent', true));
+        $this->assertTrue(vchelper('AccessUserCapabilities')->isPageContentTrusted($revisionId));
     }
 
     public function testEditorDataOfTrustedAuthorIsUnchanged()
@@ -107,19 +148,29 @@ class BuilderMetaProtectionTest extends WP_UnitTestCase
         $method->invoke(vcapp(\VisualComposer\Modules\Assets\JsEnqueueController::class));
     }
 
-    protected function pageContent()
+    protected function pageContent($rawJs = 'window.x=1;')
     {
         return rawurlencode(
             wp_json_encode(
                 [
                     'elements' => [
-                        'js1' => ['id' => 'js1', 'tag' => 'rawJs', 'rawJs' => 'window.x=1;'],
+                        'js1' => ['id' => 'js1', 'tag' => 'rawJs', 'rawJs' => $rawJs],
                         'html1' => [
                             'id' => 'html1',
                             'tag' => 'rawHtml',
                             'rawHtml' => '<p class="x">html</p><script>window.y=1</script>',
                         ],
                         'text1' => ['id' => 'text1', 'tag' => 'textBlock', 'output' => '<p>text</p>'],
+                        'text2' => [
+                            'id' => 'text2',
+                            'tag' => 'textBlock',
+                            'output' => '<p>img<img src="x" onerror="window.z=1"></p>',
+                        ],
+                        'link1' => [
+                            'id' => 'link1',
+                            'tag' => 'basicButton',
+                            'link' => ['url' => 'javascript:window.z=1', 'title' => ''],
+                        ],
                     ],
                 ]
             )

@@ -200,7 +200,12 @@ class AssetResetController extends Container implements Module
                 if ($this->changed) {
                     $encodedPageContent = wp_json_encode($decodedPageContent);
                     $encodedPageContent = rawurlencode($encodedPageContent);
-                    update_post_meta($postId, VCV_PREFIX . 'pageContent', $encodedPageContent);
+                    $userCapabilitiesHelper = vchelper('AccessUserCapabilities');
+                $wasTrusted = $userCapabilitiesHelper->isPageContentTrusted($postId, $pageContent);
+                update_post_meta($postId, VCV_PREFIX . 'pageContent', $encodedPageContent);
+                if ($wasTrusted) {
+                    $userCapabilitiesHelper->markPageContentTrusted($postId);
+                }
                 }
             }
         }

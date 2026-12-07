@@ -140,6 +140,54 @@ class UserCapabilities implements Helper
     }
 
     /**
+     * Mark the stored page content (editor data) of a post or revision as saved by a trusted user.
+     *
+     * @param int $postId
+     */
+    public function markPageContentTrusted($postId)
+    {
+        $data = get_metadata('post', $postId, VCV_PREFIX . 'pageContent', true);
+        if (is_string($data) && $data !== '') {
+            update_metadata('post', $postId, '_' . VCV_PREFIX . 'pageContentHash', wp_hash($data));
+        } else {
+            delete_metadata('post', $postId, '_' . VCV_PREFIX . 'pageContentHash');
+        }
+    }
+
+    /**
+     * Remove the trusted mark of the stored page content.
+     *
+     * @param int $postId
+     */
+    public function unmarkPageContentTrusted($postId)
+    {
+        delete_metadata('post', $postId, '_' . VCV_PREFIX . 'pageContentHash');
+    }
+
+    /**
+     * Check if the stored page content (editor data) of a post or revision can be trusted:
+     * it was saved by a user with unfiltered_html through the editor,
+     * or the content author and last editor have unfiltered_html.
+     *
+     * @param int $postId
+     * @param string|null $data Page content, read from the post when not given
+     *
+     * @return bool
+     */
+    public function isPageContentTrusted($postId, $data = null)
+    {
+        if ($data === null) {
+            $data = get_metadata('post', $postId, VCV_PREFIX . 'pageContent', true);
+        }
+        $hash = get_metadata('post', $postId, '_' . VCV_PREFIX . 'pageContentHash', true);
+        if ($hash && is_string($hash) && is_string($data) && hash_equals($hash, wp_hash($data))) {
+            return true;
+        }
+
+        return $this->isCurrentContentTrusted($postId);
+    }
+
+    /**
      * @param int|string $userId
      *
      * @return bool
