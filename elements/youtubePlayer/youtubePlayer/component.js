@@ -2,6 +2,7 @@ import React from 'react'
 import vcCake from 'vc-cake'
 
 const vcvAPI = vcCake.getService('api')
+const { escapeHtmlAttribute } = vcCake.getService('utils')
 
 export default class YoutubePlayerComponent extends vcvAPI.elementComponent {
   parseTime (timeString) {
@@ -102,7 +103,7 @@ export default class YoutubePlayerComponent extends vcvAPI.elementComponent {
     let classes = 'vce-yt-video-player'
     let source, videoWidth, videoId, loop
     const autoplay = advanced && atts.autoplay ? 1 : 0
-    const color = advanced && atts.color ? atts.color : 'red'
+    const color = encodeURIComponent(advanced && atts.color ? atts.color : 'red')
     let controls = 1
     const rel = advanced && atts.rel ? 1 : 0
     let start = advanced && atts.start ? this.parseTime(atts.start) : 0
@@ -137,7 +138,7 @@ export default class YoutubePlayerComponent extends vcvAPI.elementComponent {
     if (videoPlayer && videoPlayer.match(ytrx)) {
       let url = videoPlayer.trim()
       url = url.match(ytrx)
-      videoId = url[7]
+      videoId = encodeURIComponent(url[7])
       loop = advanced && atts.loop ? `&loop=1&playlist=${videoId}` : '&loop=0'
       if (url[8]) {
         start += url[9] === undefined ? 0 : (Number(url[9]) * 60 * 60)
@@ -152,7 +153,7 @@ export default class YoutubePlayerComponent extends vcvAPI.elementComponent {
       customProps.id = metaCustomId
     }
 
-    const html = `<iframe class='vce-yt-video-player-iframe' src='${source}' width='640' height='390' allowFullScreen title='YouTube video' />`
+    const html = `<iframe class='vce-yt-video-player-iframe' src='${escapeHtmlAttribute(source)}' width='640' height='390' allowFullScreen title='YouTube video' />`
 
     if (vcCake.env('editor') === 'backend') {
       source = `https://www.youtube.com/embed/${videoId}?autoplay=false&color=${color}&controls=${controls}${loop}&rel=${rel}&start=${start}${end}&cc_load_policy=0&iv_load_policy=3&enablejsapi=1`

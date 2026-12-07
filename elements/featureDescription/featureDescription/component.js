@@ -2,6 +2,7 @@ import React from 'react'
 import { getService } from 'vc-cake'
 
 const vcvAPI = getService('api')
+const { escapeCssUrl } = getService('utils')
 
 export default class FeatureDescription extends vcvAPI.elementComponent {
   validSize (size) {
@@ -26,7 +27,7 @@ export default class FeatureDescription extends vcvAPI.elementComponent {
     }
 
     if (image) {
-      imageStyles.backgroundImage = `url(${this.getImageUrl(image)})`
+      imageStyles.backgroundImage = `url(${escapeCssUrl(this.getImageUrl(image))})`
     }
 
     if (imageSizes[size] && imageSizes[size].width) {

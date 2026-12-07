@@ -3,9 +3,35 @@ import { getService } from 'vc-cake'
 
 const vcvAPI = getService('api')
 const renderProcessor = getService('renderProcessor')
-const { getBlockRegexp, parseDynamicBlock } = getService('utils')
+const { getBlockRegexp, parseDynamicBlock, escapeHtmlAttribute } = getService('utils')
 const blockRegexp = getBlockRegexp()
 const dataManager = getService('dataManager')
+
+// The shortcode string is saved as text, so its attribute values are decoded once more
+// than element attributes and quotes can't be kept as entities there.
+const getShortcodeUrlAttribute = (name, value) => {
+  const url = String(value).replace(/[\s"'`<>|[\]\\]/g, (char) => {
+    const encoded = encodeURIComponent(char)
+    return encoded !== char ? encoded : '%' + char.charCodeAt(0).toString(16).toUpperCase()
+  })
+  return `${name}="${escapeHtmlAttribute(url)}"`
+}
+const getShortcodeTextAttribute = (name, value) => {
+  let text = String(value)
+  if (!/^[^[\]]*(?:\[[^[\]]*\][^[\]]*)*$/.test(text)) {
+    text = text.replace(/[[\]]/g, '')
+  }
+  text = text.replace(/src=/g, 'src =')
+  let quote = '"'
+  if (text.includes('"')) {
+    if (text.includes('\'')) {
+      text = text.replace(/"/g, '\'')
+    } else {
+      quote = '\''
+    }
+  }
+  return `${name}=${quote}${escapeHtmlAttribute(text)}${quote}`
+}
 
 export default class SingleImageElement extends vcvAPI.elementComponent {
   promise = null
@@ -210,9 +236,9 @@ export default class SingleImageElement extends vcvAPI.elementComponent {
 
     if (!dataManager.get('isWpNativeLazyLoadExist')) {
       imageClasses += ' vcv-lozad'
-      lazyLoadAttr = `data-src="${src}"`
+      lazyLoadAttr = getShortcodeUrlAttribute('data-src', src)
     }
-    let shortcode = `[vcvSingleImage class="${imageClasses}" ${lazyLoadAttr} data-width="${this.state.parsedWidth || 0}" data-height="${this.state.parsedHeight || 0}" src="${imageSource}" data-img-src="${props['data-img-src']}" data-attachment-id="${props['data-attachment-id']}" `
+    let shortcode = `[vcvSingleImage ${getShortcodeTextAttribute('class', imageClasses)} ${lazyLoadAttr} ${getShortcodeTextAttribute('data-width', this.state.parsedWidth || 0)} ${getShortcodeTextAttribute('data-height', this.state.parsedHeight || 0)} ${getShortcodeUrlAttribute('src', imageSource)} ${getShortcodeUrlAttribute('data-img-src', props['data-img-src'])} ${getShortcodeTextAttribute('data-attachment-id', props['data-attachment-id'])} `
 
     let alt = props.alt
     let title = props.title
@@ -222,7 +248,7 @@ export default class SingleImageElement extends vcvAPI.elementComponent {
 
     if (isDynamicImage) {
       const blockInfo = parseDynamicBlock(this.props.rawAtts.image.full)
-      shortcode += ` data-dynamic="${blockInfo.blockAtts.value}"`
+      shortcode += ` ${getShortcodeTextAttribute('data-dynamic', blockInfo.blockAtts.value)}`
       try {
         const url = new URL(blockInfo.blockAtts.currentValue)
         const urlParams = new URLSearchParams(url.search)
@@ -244,10 +270,10 @@ export default class SingleImageElement extends vcvAPI.elementComponent {
       }
     }
 
-    shortcode += ` alt="${alt}" title="${title}" ]`
+    shortcode += ` ${getShortcodeTextAttribute('alt', alt)} ${getShortcodeTextAttribute('title', title)} ]`
     if (!dataManager.get('isWpNativeLazyLoadExist')) {
       shortcode += `<noscript>
-        <img class="${classes}" src="${src}" width="${this.state.parsedWidth || 0}" height="${this.state.parsedHeight || 0}" alt="${alt}" title="${title}" />
+        <img class="${escapeHtmlAttribute(classes)}" src="${escapeHtmlAttribute(src)}" width="${escapeHtmlAttribute(this.state.parsedWidth || 0)}" height="${escapeHtmlAttribute(this.state.parsedHeight || 0)}" alt="${escapeHtmlAttribute(alt)}" title="${escapeHtmlAttribute(title)}" />
       </noscript>`
     }
 

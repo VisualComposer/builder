@@ -167,6 +167,25 @@ const API = {
 
     return request
   },
+  // Escape a value for use inside a quoted HTML attribute in string-built markup
+  escapeHtmlAttribute (value:unknown):string {
+    const entities:{[key:string]:string} = {
+      '&': '&amp;',
+      '"': '&quot;',
+      '\'': '&#39;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '`': '&#96;'
+    }
+    return String(value).replace(/[&"'<>`]/g, (char) => entities[char])
+  },
+  // Percent-encode characters that could end a CSS url() value
+  escapeCssUrl (value:unknown):string {
+    return String(value).replace(/[\s"'()\\<>]/g, (char) => {
+      const encoded = encodeURIComponent(char)
+      return encoded !== char ? encoded : '%' + char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')
+    })
+  },
   normalizeHtml (data:string) {
     data = data
       .replace(/\s*\bdata-vcv-[^"<>]+"[^"<>]+"+/g, '')

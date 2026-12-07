@@ -26,6 +26,31 @@ describe('Test utilsService', () => {
 
   vcCake.env('VCV_DEBUG', true)
   vcCake.start(() => {
+    test('Utils Service escapeHtmlAttribute', () => {
+      expect(utils.escapeHtmlAttribute('a"b\'c<d>e&f`g')).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f&#96;g')
+      expect(utils.escapeHtmlAttribute(0)).toBe('0')
+
+      const url = 'https://example.com/a.jpg?x=1&y=2'
+      const text = 'Tom & Jerry\'s "café" <b>'
+      const container = document.createElement('div')
+      container.innerHTML = `<img src="${utils.escapeHtmlAttribute(url)}" alt='${utils.escapeHtmlAttribute(text)}'>`
+      const img = container.querySelector('img')
+      expect(img.attributes.length).toBe(2)
+      expect(img.getAttribute('src')).toBe(url)
+      expect(img.getAttribute('alt')).toBe(text)
+    })
+
+    test('Utils Service escapeCssUrl', () => {
+      expect(utils.escapeCssUrl('https://example.com/a.jpg?x=1&y=2')).toBe('https://example.com/a.jpg?x=1&y=2')
+      expect(utils.escapeCssUrl('a b\'c"d(e)f\\g<h>i\nj')).toBe('a%20b%27c%22d%28e%29f%5Cg%3Ch%3Ei%0Aj')
+      expect(utils.escapeCssUrl('data:image/png;base64,AAA%20')).toBe('data:image/png;base64,AAA%20')
+
+      const container = document.createElement('div')
+      container.innerHTML = `<div style="background-image: url(${utils.escapeHtmlAttribute(utils.escapeCssUrl('x.jpg"); color: red; x: ("'))})"></div>`
+      expect(container.firstChild.attributes.length).toBe(1)
+      expect(container.firstChild.style.color).toBe('')
+    })
+
     test('Utils Service blockRegexp dynamic fields', () => {
       const vcBlocksRegexp = utils.getBlockRegexp()
       const wpBlocksRegexp = utils.getBlockRegexp(false)
