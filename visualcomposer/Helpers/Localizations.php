@@ -2276,7 +2276,12 @@ class Localizations extends Container implements Helper
             'buttonText',
         ];
         if (!isset($element['tag'])) {
-            return $genericAttributeKeys; // inner elements or multi-value arrays values
+            // Inner elements or multi-value arrays values, e.g. selected images with their alt and caption.
+            return vcfilter(
+                'vcv:helpers:localizations:i18n:nested:attributes',
+                array_merge($genericAttributeKeys, ['alt', 'caption']),
+                ['element' => $element]
+            );
         }
 
         if (array_key_exists($element['tag'], $this->translatableElementAttributes)) {
