@@ -16,6 +16,8 @@ class ResizeController extends Container implements Module
 {
     use EventsFilters;
 
+    protected $rawTextElements = ['style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
+
     public function __construct()
     {
         $this->addFilter('setData:updatePostData:content vcv:templates:create:content', 'parseContent');
@@ -114,9 +116,10 @@ class ResizeController extends Container implements Module
             $end = $this->getCommentEnd($html, $start);
         } elseif ($this->isAsciiLetter(substr($html, $nameStart, 1))) {
             $name = $this->getTagName($html, $nameStart);
-            $end = $this->getTagEnd($html, $nameStart + strlen($name));
+            $isSelfClosing = false;
+            $end = $this->getTagEnd($html, $nameStart + strlen($name), $isSelfClosing);
             if (!$isEndTag) {
-                $end = $this->getElementEnd($html, $start, $end, strtolower($name));
+                $end = $this->getElementEnd($html, $end, strtolower($name), $isSelfClosing);
             }
         } elseif ($next === '!' || $next === '?' || $isEndTag) {
             // Bogus comment or doctype: ends at the first ">".
@@ -128,26 +131,25 @@ class ResizeController extends Container implements Module
     }
 
     /**
-     * End offset of an element whose start tag ends at $tagEnd: raw text and svg/math elements include their
-     * content and end tag, other elements only the start tag.
+     * End offset of an element whose start tag ends at $tagEnd: raw text, plaintext and svg/math elements include
+     * their content and end tag, other elements only the start tag.
      *
      * @param string $html
-     * @param int $start
      * @param int $tagEnd
      * @param string $name
+     * @param bool $isSelfClosing
      *
      * @return int
      */
-    protected function getElementEnd($html, $start, $tagEnd, $name)
+    protected function getElementEnd($html, $tagEnd, $name, $isSelfClosing)
     {
-        $rawTextElements = ['style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
-        $isSelfClosing = substr($html, $tagEnd - 2, 1) === '/';
         $end = $tagEnd;
-        if ($tagEnd >= strlen($html)) {
+        if ($tagEnd >= strlen($html) || $name === 'plaintext') {
+            // Plaintext runs to the end of the HTML, even past "</plaintext>".
             $end = strlen($html);
         } elseif ($name === 'script') {
             $end = $this->getScriptEnd($html, $tagEnd);
-        } elseif (in_array($name, $rawTextElements, true)) {
+        } elseif (in_array($name, $this->rawTextElements, true)) {
             $end = $this->getRawTextEnd($html, $tagEnd, $name);
         } elseif (in_array($name, ['svg', 'math'], true) && !$isSelfClosing) {
             $end = $this->getForeignEnd($html, $tagEnd);
@@ -181,13 +183,10 @@ class ResizeController extends Container implements Module
             $end = $start + 5;
         } elseif (substr($html, $start + 4, 2) === '->') {
             $end = $start + 6;
+        } elseif (preg_match('/--!?>/', $html, $match, PREG_OFFSET_CAPTURE, $start + 4)) {
+            $end = $match[0][1] + strlen($match[0][0]);
         } else {
-            $close = strpos($html, '-->', $start + 4);
-            $bangClose = strpos($html, '--!>', $start + 4);
-            $end = $close === false ? $length : $close + 3;
-            if ($bangClose !== false && $bangClose + 4 < $end) {
-                $end = $bangClose + 4;
-            }
+            $end = $length;
         }
 
         return $end;
@@ -198,16 +197,20 @@ class ResizeController extends Container implements Module
      *
      * @param string $html
      * @param int $offset
+     * @param bool $isSelfClosing Set to true when the tag ends with "/>" (not a "/" inside an unquoted value)
      *
      * @return int
      */
-    protected function getTagEnd($html, $offset)
+    protected function getTagEnd($html, $offset, &$isSelfClosing = false)
     {
         $length = strlen($html);
         $whitespace = " \t\n\r\f";
+        $isSelfClosing = false;
         while ($offset < $length) {
-            $offset += strspn($html, $whitespace . '/', $offset);
+            $skipped = strspn($html, $whitespace . '/', $offset);
+            $offset += $skipped;
             if ($offset >= $length || $html[ $offset ] === '>') {
+                $isSelfClosing = $offset < $length && $skipped > 0 && $html[ $offset - 1 ] === '/';
                 break;
             }
             // Attribute name: the first character is part of it even when it is "=".
@@ -283,32 +286,23 @@ class ResizeController extends Container implements Module
         $length = strlen($html);
         $state = 'data';
         $end = $length;
-        while ($offset < $length && $end === $length) {
-            $tokens = [
-                'close' => $this->findTag($html, $offset, '</script'),
-                'commentStart' => $state === 'data' ? strpos($html, '<!--', $offset) : false,
-                'commentEnd' => $state !== 'data' ? strpos($html, '-->', $offset) : false,
-                'open' => $state === 'escaped' ? $this->findTag($html, $offset, '<script') : false,
-            ];
-            $tokens = array_filter($tokens, 'is_int');
-            if (empty($tokens)) {
-                break;
-            }
-            $token = array_search(min($tokens), $tokens, true);
-            $position = $tokens[ $token ];
-            if ($token === 'close' && $state !== 'double') {
+        $found = false;
+        $pattern = '/<!--|-->|<\/?script(?=[\t\n\f\r \/>]|$)/i';
+        while (!$found && preg_match($pattern, $html, $match, PREG_OFFSET_CAPTURE, $offset)) {
+            $token = strtolower($match[0][0]);
+            $position = $match[0][1];
+            // Only two characters ahead, so "<!-->" and "--->" also find their "-->".
+            $offset = $position + 2;
+            if ($token === '</script' && $state !== 'double') {
                 $end = $this->getTagEnd($html, $position + 8);
-            } elseif ($token === 'close') {
+                $found = true;
+            } elseif ($token === '</script' || ($token === '<!--' && $state === 'data')) {
                 $state = 'escaped';
-            } elseif ($token === 'commentStart') {
-                $state = 'escaped';
-            } elseif ($token === 'commentEnd') {
+            } elseif ($token === '-->') {
                 $state = 'data';
-            } else {
+            } elseif ($token === '<script' && $state === 'escaped') {
                 $state = 'double';
             }
-            $advance = ['commentStart' => 4, 'commentEnd' => 3];
-            $offset = $position + (isset($advance[ $token ]) ? $advance[ $token ] : 1);
         }
 
         return $end;
@@ -316,7 +310,8 @@ class ResizeController extends Container implements Module
 
     /**
      * End offset of an svg/math element. Its content is never replaced, so this only needs to find the end:
-     * nested svg/math tags are counted, comments and CDATA are skipped, there are no raw text elements.
+     * nested svg/math tags are counted, comments and CDATA are skipped, and script and raw text elements (which
+     * HTML integration points like foreignObject can contain) are skipped like in HTML.
      *
      * @param string $html
      * @param int $offset Offset after the start tag
@@ -326,49 +321,54 @@ class ResizeController extends Container implements Module
     protected function getForeignEnd($html, $offset)
     {
         $length = strlen($html);
-        $depth = 1;
-        while ($depth > 0 && $offset < $length) {
+        // Open svg/math elements, and open HTML integration points (foreignObject, desc, title, mi, ...).
+        $context = ['depth' => 1, 'html' => 0];
+        while ($context['depth'] > 0 && $offset < $length) {
             $start = strpos($html, '<', $offset);
             if ($start === false) {
                 $offset = $length;
                 break;
             }
-            $offset = $this->getForeignTokenEnd($html, $start, $depth);
+            $offset = $this->getForeignTokenEnd($html, $start, $context);
         }
 
         return min($offset, $length);
     }
 
     /**
-     * End offset of one token in svg/math content; updates the svg/math nesting depth.
+     * End offset of one token in svg/math content; updates the svg/math and integration point depths.
+     * Inside an integration point, script and raw text elements follow the HTML rules (also with "/>");
+     * CDATA sections only exist outside them.
      *
      * @param string $html
      * @param int $start
-     * @param int $depth
+     * @param array $context
      *
      * @return int
      */
-    protected function getForeignTokenEnd($html, $start, &$depth)
+    protected function getForeignTokenEnd($html, $start, &$context)
     {
         $length = strlen($html);
         $isEndTag = substr($html, $start + 1, 1) === '/';
         $nameStart = $isEndTag ? $start + 2 : $start + 1;
         $end = $start + 1;
-        if (substr($html, $start, 9) === '<![CDATA[') {
+        if (substr($html, $start, 9) === '<![CDATA[' && $context['html'] === 0) {
             $close = strpos($html, ']]>', $start + 9);
             $end = $close === false ? $length : $close + 3;
         } elseif (substr($html, $start, 4) === '<!--') {
             $end = $this->getCommentEnd($html, $start);
         } elseif ($this->isAsciiLetter(substr($html, $nameStart, 1))) {
             $name = strtolower($this->getTagName($html, $nameStart));
-            $end = $this->getTagEnd($html, $nameStart + strlen($name));
+            $isSelfClosing = false;
+            $end = $this->getTagEnd($html, $nameStart + strlen($name), $isSelfClosing);
+            $integrationPoints = ['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext', 'annotation-xml'];
+            $htmlRawText = array_merge(['script', 'plaintext'], $this->rawTextElements);
             if (in_array($name, ['svg', 'math'], true)) {
-                $isSelfClosing = substr($html, $end - 2, 1) === '/';
-                if ($isEndTag) {
-                    $depth--;
-                } elseif (!$isSelfClosing) {
-                    $depth++;
-                }
+                $context['depth'] += $this->getDepthChange($isEndTag, $isSelfClosing);
+            } elseif (!$isEndTag && $context['html'] > 0 && in_array($name, $htmlRawText, true)) {
+                $end = $this->getElementEnd($html, $end, $name, true);
+            } elseif (in_array($name, $integrationPoints, true)) {
+                $context['html'] = max(0, $context['html'] + $this->getDepthChange($isEndTag, $isSelfClosing));
             }
         } elseif (in_array(substr($html, $start + 1, 1), ['!', '?', '/'], true)) {
             $close = strpos($html, '>', $start);
@@ -376,5 +376,12 @@ class ResizeController extends Container implements Module
         }
 
         return $end;
+    }
+
+    protected function getDepthChange($isEndTag, $isSelfClosing)
+    {
+        $change = $isSelfClosing ? 0 : 1;
+
+        return $isEndTag ? -1 : $change;
     }
 }

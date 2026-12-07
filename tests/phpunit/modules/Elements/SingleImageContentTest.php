@@ -12,10 +12,12 @@ class SingleImageContentTest extends WP_UnitTestCase
     public function testShortcodeInTextIsReplaced()
     {
         $content = '<figure>' . $this->shortcode . '</figure><p>a < b ' . $this->shortcode . '</p>'
-            . '<!-- wp:block {"a":1} -->' . $this->shortcode . '<!-- /wp:block -->';
+            . '<!-- wp:block {"a":1} -->' . $this->shortcode . '<!-- /wp:block -->'
+            . '<script><!--><script></script><p>' . $this->shortcode . '</p>'
+            . '<svg/><p>' . $this->shortcode . '</p>';
         $output = $this->parse($content);
         $this->assertStringNotContainsString('[vcvSingleImage', $output);
-        $this->assertSame(3, substr_count($output, '<img'), $output);
+        $this->assertSame(5, substr_count($output, '<img'), $output);
     }
 
     public function testShortcodeWithoutDoubleQuotedValuesIsKept()
@@ -28,7 +30,8 @@ class SingleImageContentTest extends WP_UnitTestCase
 
     public function testShortcodeInMarkupIsKept()
     {
-        $inner = '[vcvSingleImage src="x" data-width="1" data-height="1"]';
+        // A shortcode that is converted when it is text.
+        $inner = $this->shortcode;
         $cases = [
             '<img alt=\'' . $inner . '\' src="a.jpg">',
             '<img alt=\'> ' . $inner . '\' src="a.jpg">',
@@ -44,6 +47,14 @@ class SingleImageContentTest extends WP_UnitTestCase
             '<textarea>' . $inner . '</textarea>',
             '<svg><title><a title=\'</title>' . $inner . '\'></a></title></svg>',
             '<svg><![CDATA[ > <img alt=\' ]]><img alt=\'>' . $inner . '\'></svg>',
+            '<svg><foreignObject><script>var x = "</svg>"; var y = \'' . $inner . '\';</script></foreignObject></svg>',
+            '<svg data-x=foo/><text>' . $inner . '</text></svg>',
+            '<plaintext>' . $inner . '</plaintext><p>' . $inner . '</p>',
+            '<svg><style><a title=\'</style></svg>' . $inner . '\'></a></style></svg>',
+            '<math><script><a title=\'</script></math>' . $inner . '\'></a></script></math>',
+            '<svg><foreignObject><script/>var x = "</svg>"; var y = \'' . $inner . '\';</script></foreignObject></svg>',
+            '<svg><foreignObject><![CDATA[ > <img alt=\' ]]></svg>' . $inner . '\'></foreignObject></svg>',
+            '<script></script a=\'</script>' . $inner,
             '<img alt=\'' . $inner,
         ];
         foreach ($cases as $content) {
@@ -53,7 +64,7 @@ class SingleImageContentTest extends WP_UnitTestCase
 
     public function testMixedContent()
     {
-        $markup = '<img alt=\'x [vcvSingleImage src="x" data-width="1" data-height="1"] > y\' src="a.jpg">'
+        $markup = '<img alt=\'x ' . $this->shortcode . ' > y\' src="a.jpg">'
             . '<script>/* </scripts> */</script><svg><path d="M0 0"/><svg/></svg>';
         $content = $this->shortcode . $markup . $this->shortcode;
         $output = $this->parse($content);
