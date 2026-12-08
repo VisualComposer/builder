@@ -4,7 +4,7 @@ Tags: page builder, drag and drop website builder, popup builder, landing page b
 Requires PHP: 8.2
 Requires at least: 5.5
 Tested up to: 7.1.5
-Stable tag: 45.16.6
+Stable tag: 45.16.7
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -221,6 +221,19 @@ It is both! Visual Composer’s free version works like a page builder where you
 5. Endless WordPress site design options - build a website just the way you want it with powerful features for beginners and pros.
 
 == Changelog ==
+= 45.16.7 =
+*Release Date - 2026-12-08*
+
+### Free:
+- Fix: Security fix to prevent Contributor from using the page editable mode for posts they can't edit
+- Fix: Security fix to prevent Contributor from changing builder data through post meta
+- Fix: Security fix to prevent unsafe HTML in element attributes and Single Image output
+- Fix: Single Image shortcodes are now replaced only in content text when saving
+- Fix: Archive header and footer are applied only to real archive pages when WooCommerce is active
+- Fix: Settings pages no longer fail when the parent menu is missing
+- Fix: Raw HTML and image alt and caption texts are sent to WPML for translation
+- Fix: Visual Composer Starter theme options are added to the WPML configuration
+
 = 45.16.6 =
 *Release Date - 2026-12-01*
 
