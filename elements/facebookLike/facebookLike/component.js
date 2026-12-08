@@ -2,6 +2,7 @@ import React from 'react'
 import vcCake from 'vc-cake'
 
 const vcvAPI = vcCake.getService('api')
+const { escapeHtmlAttribute } = vcCake.getService('utils')
 
 export default class FacebookLike extends vcvAPI.elementComponent {
   timerIndex = 0
@@ -79,7 +80,7 @@ export default class FacebookLike extends vcvAPI.elementComponent {
 
         if (!visible) {
           const imgSrc = this.getPublicImage('facebook-like-placeholder.png')
-          helperSelector.innerHTML = `<img src="${imgSrc}" />`
+          helperSelector.innerHTML = `<img src="${escapeHtmlAttribute(imgSrc)}" />`
 
           this.timerIndex = 0
           this.checkVisibilityTimer = setTimeout(() => {
@@ -139,7 +140,7 @@ export default class FacebookLike extends vcvAPI.elementComponent {
   fjs.parentNode.insertBefore(js, fjs);
 }(document, 'script', 'facebook-jssdk'));</script>`
 
-    const html = `<div class="fb-like" data-href="${url}" data-layout="${layout}" data-action="like" data-size="${size}" data-show-faces="false" data-share="false"></div>`
+    const html = `<div class="fb-like" data-href="${escapeHtmlAttribute(url)}" data-layout="${escapeHtmlAttribute(layout)}" data-action="like" data-size="${escapeHtmlAttribute(size)}" data-show-faces="false" data-share="false"></div>`
 
     return script + html
   }

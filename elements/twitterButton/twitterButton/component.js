@@ -102,7 +102,7 @@ export default class TwitterButton extends vcvAPI.elementComponent {
     element.setAttribute('href', buttonLink)
     element.setAttribute('data-show-count', 'false')
     element.className = buttonClass
-    element.innerHTML = buttonContent
+    element.textContent = buttonContent
 
     const elementWrapper = document.createElement('div')
     elementWrapper.appendChild(element)

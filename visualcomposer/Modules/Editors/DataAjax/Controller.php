@@ -150,6 +150,9 @@ class Controller extends Container implements Module
         $data = '';
         if ($post) {
             $data = $this->getContentData($sourceId, $post);
+            if (!empty($data) && !vchelper('AccessUserCapabilities')->isPageContentTrusted($sourceId, $data)) {
+                $data = vchelper('AccessUserCapabilities')->sanitizeUntrustedPageContent($data);
+            }
             // @codingStandardsIgnoreLine
             $response['post_content'] = $post->post_content;
             $responseExtra = $filterHelper->fire(
@@ -416,6 +419,11 @@ class Controller extends Container implements Module
         $data = $requestHelper->input('vcv-data');
 
         update_metadata('post', $sourceId, VCV_PREFIX . 'pageContent', $data);
+        if (current_user_can('unfiltered_html')) {
+            vchelper('AccessUserCapabilities')->markPageContentTrusted($sourceId);
+        } else {
+            vchelper('AccessUserCapabilities')->unmarkPageContentTrusted($sourceId);
+        }
 
         update_metadata(
             'post',

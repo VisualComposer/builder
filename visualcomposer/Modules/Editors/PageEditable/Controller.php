@@ -69,6 +69,10 @@ class Controller extends Container implements Module
 
     protected function inject404Page($wpQuery, Frontend $frontendHelper, PostType $postTypeHelper)
     {
+        // Only the main query is replaced with the edited post, other queries on the page stay as they are.
+        if (!is_object($wpQuery) || !method_exists($wpQuery, 'is_main_query') || !$wpQuery->is_main_query()) {
+            return;
+        }
         if ($frontendHelper->isPageEditable()) {
             $wpQuery->query['post_status'] = $postTypeHelper->getPage404StatusList();
             // @codingStandardsIgnoreLine

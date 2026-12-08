@@ -40,6 +40,28 @@ class DataController extends Container implements Module
             /** @see \VisualComposer\Modules\Assets\DataController::protectSourceMeta */
             $this->wpAddFilter('auth_post_meta_' . $sourceMetaKey, 'protectSourceMeta');
         }
+        /** @see \VisualComposer\Modules\Assets\DataController::protectBuilderMeta */
+        $this->wpAddFilter('is_protected_meta', 'protectBuilderMeta', 10, 3);
+    }
+
+    /**
+     * Treat the plugin's own post meta (vcv-*, vcvSource*, vcvSettings*, ...) as protected,
+     * so it can't be added or changed through the core meta API (Custom Fields box, XML-RPC).
+     * The plugin writes these keys with update_post_meta(), which is not affected.
+     *
+     * @param bool $protected
+     * @param string $metaKey
+     * @param string $metaType
+     *
+     * @return bool
+     */
+    protected function protectBuilderMeta($protected, $metaKey, $metaType)
+    {
+        if ($protected || $metaType !== 'post' || !is_string($metaKey)) {
+            return $protected;
+        }
+
+        return (bool)preg_match('/^vcv(-|[A-Z])/', $metaKey);
     }
 
     /**

@@ -57,59 +57,38 @@ class Nonce implements Helper
     }
 
     /**
-     * Create nonce for pageEditable url
+     * Create nonce for pageEditable url.
+     * The nonce is bound to the current user session and to the post being edited.
      *
-     * @return mixed
+     * @param int|null $sourceId
+     *
+     * @return string|false
      */
-    public function pageEditable()
+    public function pageEditable($sourceId = null)
     {
-        // TODO: Use exact post type cap
-        return vchelper('AccessCurrentUser')->wpAll('edit_posts')->get() ? $this->createPageEditableNonce() : false;
-    }
-
-    /**
-     * Verify pageEditable nonce
-     *
-     * @param $nonce
-     *
-     * @return bool
-     */
-    public function verifyPageEditable($nonce)
-    {
-        if (empty($nonce)) {
+        $sourceId = (int)$sourceId;
+        if (!$sourceId || !vchelper('AccessCurrentUser')->wpAll(['edit_post', $sourceId])->get()) {
             return false;
         }
 
-        // Nonce generated 0-12 hours ago.
-        $firstTick = wp_nonce_tick();
-        if ($nonce === $this->createPageEditableNonce($firstTick)) {
-            return true;
-        }
-
-        // Nonce generated 12-24 hours ago.
-        $secondTick = $firstTick - 1;
-        if ($nonce === $this->createPageEditableNonce($secondTick)) {
-            return true;
-        }
-
-        return false;
+        return wp_create_nonce('vcv:pageEditable:' . $sourceId);
     }
 
     /**
-     * Create nonce string for pageEditable
+     * Verify pageEditable nonce for the given post.
      *
-     * @param bool $i
+     * @param string $nonce
+     * @param int|null $sourceId
      *
-     * @return string
+     * @return bool
      */
-    protected function createPageEditableNonce($i = false)
+    public function verifyPageEditable($nonce, $sourceId = null)
     {
-        if (!$i) {
-            $i = wp_nonce_tick();
+        $sourceId = (int)$sourceId;
+        if (empty($nonce) || !is_string($nonce) || !$sourceId) {
+            return false;
         }
-        $nonceKey = get_option('nonce_key', '');
-        $nonceSalt = get_option('nonce_salt', '');
 
-        return substr(wp_hash($i . '|' . $nonceKey . '|' . $nonceSalt, 'pageEditable'), -12, 10);
+        return (bool)wp_verify_nonce($nonce, 'vcv:pageEditable:' . $sourceId);
     }
 }

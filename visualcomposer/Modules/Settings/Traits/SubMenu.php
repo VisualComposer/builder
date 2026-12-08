@@ -66,8 +66,10 @@ trait SubMenu
                 );
 
                 $mainPageSlug = vcapp(\VisualComposer\Modules\Settings\Pages\Settings::class)->getMainPageSlug();
-                add_submenu_page(
-                    isset($page['isDashboardPage']) && $page['isDashboardPage'] ? $mainPageSlug : $parentSlug,
+                $isDashboardPage = isset($page['isDashboardPage']) && $page['isDashboardPage'];
+                $menuParentSlug = $isDashboardPage ? $mainPageSlug : $parentSlug;
+                $hookName = add_submenu_page(
+                    $menuParentSlug,
                     $page['title'],
                     $page['title'],
                     !empty($part) ? 'edit_posts' : $capability,
@@ -82,15 +84,27 @@ trait SubMenu
                     }
                 );
 
-                // After add_submenu_page called last index of $submenuCopy['vcv-settings'] will be recently added item
-                // So we can adjust it to add extra-class to hide
+                // After add_submenu_page called last item of the parent submenu will be recently added item
+                // So we can adjust it to add extra-class to hide.
+                // The parent submenu may be missing, e.g. if the current user has no access to the main page.
+                $submenuCopy = $globalsHelper->get('submenu');
+                if (
+                    !$hookName
+                    || !$menuParentSlug
+                    || !isset($submenuCopy[ $menuParentSlug ])
+                    || !is_array($submenuCopy[ $menuParentSlug ])
+                    || empty($submenuCopy[ $menuParentSlug ])
+                ) {
+                    return;
+                }
                 $extraClass = 'vcv-submenu--' . vchelper('Str')->slugify($page['slug']);
-                $extraClass .= isset($page['isDashboardPage']) && $page['isDashboardPage'] ? ' vcv-submenu-dashboard-page' : '';
+                $extraClass .= $isDashboardPage ? ' vcv-submenu-dashboard-page' : '';
                 if (isset($page['hideInWpMenu']) && $page['hideInWpMenu']) {
                     $extraClass .= ' vcv-ui-state--hidden';
                 }
-                $submenuCopy = $globalsHelper->get('submenu');
-                $submenuCopy[ $mainPageSlug ][ count($submenuCopy[ $mainPageSlug ]) - 1 ][4] = $extraClass;
+                end($submenuCopy[ $menuParentSlug ]);
+                $lastKey = key($submenuCopy[ $menuParentSlug ]);
+                $submenuCopy[ $menuParentSlug ][ $lastKey ][4] = $extraClass;
                 $globalsHelper->set('submenu', $submenuCopy);
             }
         }
