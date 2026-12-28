@@ -38,6 +38,33 @@ describe('Test utilsService', () => {
       expect(img.attributes.length).toBe(2)
       expect(container.querySelector('span').getAttribute('data-vcvs-keep')).toBe('1')
     })
+    test('Utils Service normalizeHtml decodes nested helpers only when the editor rendered them', () => {
+      const attr = utils.helperTokenAttribute
+      const token = utils.getHelperToken()
+      const esc = utils.escapeHtmlAttribute
+      const helper = (html, extra = '') => `<div class="vcvhelper"${extra} data-vcvs-html="${esc(html)}"></div>`
+      expect(token).toMatch(/^[0-9a-f]{32}$/)
+
+      // A helper in the layout is decoded.
+      expect(utils.normalizeHtml(helper('<p>a</p>'))).toBe('<p>a</p>')
+
+      // A helper that comes out of decoded data-vcvs-html (post content, dynamic field values) is removed unparsed.
+      const unmarked = utils.normalizeHtml(helper('<p>a</p>' + helper('<b>x</b>') + '<span class="vcvhelper" data-vcvs-html="&lt;i&gt;y&lt;/i&gt;">t</span>'))
+      expect(unmarked).toBe('<p>a</p>')
+      const forged = utils.normalizeHtml(helper(helper('<b>x</b>', ` ${attr}="0000"`)))
+      expect(forged).toBe('')
+
+      // Helpers rendered by the editor (inline edited text inside a static render, lazy backgrounds) are decoded,
+      // through more than one level, and the mark doesn't reach the output.
+      const textHelper = helper('<p>FAQ "text"</p>', ` ${attr}="${token}"`)
+      const faq = utils.normalizeHtml(helper(`<div class="faq">${textHelper}</div>`))
+      expect(faq).toBe('<div class="faq"><p>FAQ "text"</p></div>')
+      const twoLevels = utils.normalizeHtml(helper(helper(helper('<b>deep</b>', ` ${attr}="${token}"`), ` ${attr}="${token}"`)))
+      expect(twoLevels).toBe('<b>deep</b>')
+      const lazy = utils.normalizeHtml(helper(`<div class="zoom"><div class="vce-asset-background-zoom-item vcvhelper" ${attr}="${token}" data-vcvs-html="${esc('<div class="vcv-lozad"></div>')}"></div></div>`))
+      expect(lazy).toBe('<div class="zoom"><div class="vcv-lozad"></div></div>')
+      expect(utils.normalizeHtml(`<p ${attr}="${token}">k</p>`)).toBe('<p>k</p>')
+    })
     test('Utils Service escapeHtmlAttribute', () => {
       expect(utils.escapeHtmlAttribute('a"b\'c<d>e&f`g')).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f&#96;g')
       expect(utils.escapeHtmlAttribute(0)).toBe('0')

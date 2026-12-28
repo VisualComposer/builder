@@ -44,6 +44,18 @@ type Variable = {
 // compute once, optimization for recalculate styles
 const isRTL = window.getComputedStyle(document.body).direction === 'rtl'
 
+// Marks the helpers the editor renders itself (see normalizeHtml). It changes on every editor load,
+// so markup stored in posts or other data can't carry it.
+const helperToken = (() => {
+  const bytes = new Uint8Array(16)
+  if (window.crypto && window.crypto.getRandomValues) {
+    window.crypto.getRandomValues(bytes)
+  } else {
+    bytes.forEach((byte, index) => { bytes[index] = Math.floor(Math.random() * 256) })
+  }
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+})()
+
 const API = {
   ajaxRequests: <{tag:string, data:AjaxData, successCallback:Callback, errorCallback:Callback}[]>[],
   ajaxCall: false,
@@ -211,6 +223,21 @@ const API = {
       })
     })
   },
+  helperTokenAttribute: 'data-vcv-helper-token',
+  // Value for the helperTokenAttribute of helpers the editor renders, when they can end up inside another helper's
+  // data-vcvs-html (inline edited text, HTML editor and dynamic field values, lazy loaded backgrounds).
+  getHelperToken ():string {
+    return helperToken
+  },
+  // Helpers inside decoded data-vcvs-html are decoded too only when the editor rendered them. Any other helper
+  // (from post content, dynamic field values, ...) is removed without reading its data-vcvs-html.
+  removeUnmarkedHelpers (fragment:DocumentFragment) {
+    fragment.querySelectorAll('vcvhelper, .vcvhelper').forEach((node) => {
+      if (node.parentNode && node.getAttribute(API.helperTokenAttribute) !== helperToken) {
+        node.parentNode.removeChild(node)
+      }
+    })
+  },
   normalizeHtml (data:string) {
     data = data
       .replace(/<!--\[vcvSourceHtml]/g, '')
@@ -227,11 +254,15 @@ const API = {
       const sourceHtml = helper.getAttribute('data-vcvs-html')
       if (sourceHtml) {
         const textNode = range.createContextualFragment(sourceHtml)
+        API.removeUnmarkedHelpers(textNode)
         parentNode.insertBefore(textNode, helper)
       }
       parentNode.removeChild(helper)
       helper = documentFragment.querySelector('vcvhelper, .vcvhelper')
     }
+    documentFragment.querySelectorAll(`[${API.helperTokenAttribute}]`).forEach((node) => {
+      node.removeAttribute(API.helperTokenAttribute)
+    })
 
     const deleteAttribute = 'data-vce-delete-attr'
     const deleteAttrElements = Array.from(documentFragment.querySelectorAll(`[${deleteAttribute}]`))

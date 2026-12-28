@@ -4,7 +4,7 @@ import ReactDOMServer from 'react-dom/server'
 import PropTypes from 'prop-types'
 import { getService } from 'vc-cake'
 
-const { escapeHtmlAttribute, escapeCssUrl } = getService('utils')
+const { escapeHtmlAttribute, escapeCssUrl, helperTokenAttribute, getHelperToken } = getService('utils')
 
 export default class ImageBackgroundZoom extends React.Component {
   static propTypes = {
@@ -40,6 +40,7 @@ export default class ImageBackgroundZoom extends React.Component {
           }
           const imgKey = `${reactKey}-${customKey}`
           if (deviceData.lazyLoad) {
+            props[helperTokenAttribute] = getHelperToken()
             props['data-vcvs-html'] = `
               <div class="vce-asset-background-zoom-item vcv-lozad" data-background-image="${escapeHtmlAttribute(escapeCssUrl(imgData.full))}"></div>
               <noscript>
@@ -62,6 +63,7 @@ export default class ImageBackgroundZoom extends React.Component {
             }
           }
           if (deviceData.lazyLoad) {
+            props[helperTokenAttribute] = getHelperToken()
             props['data-vcvs-html'] = `
               <div class="vce-asset-background-zoom-item vcv-lozad" data-background-image="${escapeHtmlAttribute(escapeCssUrl(this.getPublicImage(imgData)))}"></div>
               <noscript>
