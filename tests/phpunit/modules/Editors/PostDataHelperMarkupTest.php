@@ -83,8 +83,20 @@ class PostDataHelperMarkupTest extends WP_UnitTestCase
             '<textarea><!--</textarea><img data-vcvs-onerror=1>-->' => '<textarea><!--</textarea><img  >-->',
             '<TITLE><!--</title ><img data-vcvs-a=1>' => '<TITLE><!--</title ><img  >',
             '<script>"<a title=\'"</script><img data-vcvs-a=1>\'' => '<script>"<a title=\'"</script><img  >\'',
-            '<plaintext></plaintext><b data-vcvs-x=1>' => '<plaintext></plaintext><b data-vcvs-x=1>',
-            '<style><b data-vcvs-x=1></style>' => '<style><b data-vcvs-x=1></style>',
+            // Helper names in parts that are copied as they are can't be read as live attributes.
+            '<plaintext></plaintext><b data-vcvs-x=1>' => '<plaintext></plaintext><b data-vcvx-x=1>',
+            '<style><b data-vcvs-x=1></style>' => '<style><b data-vcvx-x=1></style>',
+            '<svg><style><img data-vcvs-onerror=1></style></svg>' => '<svg><style><img data-vcvx-onerror=1></style></svg>',
+            '<math><title><img DATA-VCVS-a=1 title="[vcvSourceHtml]"></title></math>'
+            => '<math><title><img data-vcvx-a=1 title="[vcvxourceHtml]"></title></math>',
+            '<noscript><img data-vcvs-onerror=1></noscript>' => '<noscript><img data-vcvx-onerror=1></noscript>',
+            '<!-- <img data-vcvs-a=1> -->' => '<!-- <img data-vcvx-a=1> -->',
+            '<! <img data-vcvs-a=1>' => '<! <img data-vcvx-a=1>',
+            '<? data-vcvs-y ?>' => '<? data-vcvx-y ?>',
+            // The script ends at its first end tag here, so the rest is read as markup.
+            '<script><!--<script></script><img data-vcvs-a=1></script>' => '<script><!--<script></script><img  ></script>',
+            // A vertical tab is part of the tag name, so this is not a style element.
+            "<style\v><img data-vcvs-a=1>" => "<style\v><img  >",
         ];
         foreach ($cases as $value => $expected) {
             $this->assertSame($expected, $this->strip($value), $value);
@@ -110,7 +122,6 @@ class PostDataHelperMarkupTest extends WP_UnitTestCase
             '<a href="https://e.com/?q=data-vcvs-x">l</a>',
             '{"a":"data-vcvs-x"}',
             '<i data-vdata-vcvs-cvs-html="z">m</i>',
-            '<? data-vcvs-y ?>',
         ];
         foreach ($values as $value) {
             $this->assertSame($value, $this->strip($value));

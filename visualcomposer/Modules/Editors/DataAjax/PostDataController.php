@@ -114,7 +114,7 @@ class PostDataController extends Container implements Module
                 $end = $this->getCommentEnd($html, $start);
                 $comment = substr($html, $start, $end - $start);
                 // Replaced, not removed, so the text around it can't join into a tag.
-                $output .= stripos($comment, 'vcvSourceHtml') === false ? $comment : '<!---->';
+                $output .= stripos($comment, 'vcvSourceHtml') === false ? $this->disableHelperNames($comment) : '<!---->';
                 $position = $end;
             } elseif (ctype_alpha($next) || ($next === '/' && ctype_alpha($afterNext))) {
                 list($tag, $position) = $this->readTag($html, $start);
@@ -122,14 +122,14 @@ class PostDataController extends Container implements Module
                 if (ctype_alpha($next)) {
                     // The content of these elements is text up to their end tag.
                     $textEnd = $this->getRawTextEnd($html, $tag, $position);
-                    $output .= substr($html, $position, $textEnd - $position);
+                    $output .= $this->disableHelperNames(substr($html, $position, $textEnd - $position));
                     $position = $textEnd;
                 }
             } elseif ($next === '!' || $next === '?' || $next === '/') {
                 // A bogus comment, ends at the first ">".
                 $end = strpos($html, '>', $start + 1);
                 $end = $end === false ? $length : $end + 1;
-                $output .= substr($html, $start, $end - $start);
+                $output .= $this->disableHelperNames(substr($html, $start, $end - $start));
                 $position = $end;
             } else {
                 $output .= '<';
@@ -138,6 +138,19 @@ class PostDataController extends Container implements Module
         }
 
         return $output . substr($html, $position);
+    }
+
+    /**
+     * Rename helper attributes and markers in parts that are copied as they are (comments, raw text),
+     * in case a browser reads them as markup.
+     *
+     * @param string $html
+     *
+     * @return string
+     */
+    protected function disableHelperNames($html)
+    {
+        return (string)preg_replace(['/data-vcvs-/i', '/vcvSourceHtml/i'], ['data-vcvx-', 'vcvxourceHtml'], $html);
     }
 
     /**
@@ -167,7 +180,7 @@ class PostDataController extends Container implements Module
      */
     protected function getRawTextEnd($html, $tag, $position)
     {
-        if (!preg_match('/^<([a-zA-Z][^\s\/>]*)/', $tag, $matches)) {
+        if (!preg_match('/^<([a-zA-Z][^\t\n\f\r \/>]*)/', $tag, $matches)) {
             return $position;
         }
         $name = strtolower($matches[1]);
