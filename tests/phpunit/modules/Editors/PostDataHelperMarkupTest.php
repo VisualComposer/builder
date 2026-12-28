@@ -15,9 +15,15 @@ class PostDataHelperMarkupTest extends WP_UnitTestCase
         parent::tearDown();
     }
 
-    protected function assertNoHelperMarkup($value)
+    protected function strip($value)
     {
-        $this->assertSame(0, preg_match('/data-vcvs-|vcvSourceHtml/i', $value), $value);
+        $method = new ReflectionMethod(
+            \VisualComposer\Modules\Editors\DataAjax\PostDataController::class,
+            'removeEditorHelperMarkup'
+        );
+        $method->setAccessible(true);
+
+        return $method->invoke(vcapp(\VisualComposer\Modules\Editors\DataAjax\PostDataController::class), $value);
     }
 
     public function testPostDataForTheEditorHasNoHelperMarkup()
@@ -38,7 +44,7 @@ class PostDataHelperMarkupTest extends WP_UnitTestCase
             'vcv:editor:data:postData',
             function ($postData) {
                 if (self::$addValues) {
-                    $postData['customMetaField:x'] = '<i data-vdata-vcvs-cvs-html="z">m</i>';
+                    $postData['customMetaField:x'] = '<i title="t" data-vcvs-onclick="z">m</i>';
                     $postData['nested'] = ['a' => ['b' => '<u data-vcvs-html="z">n</u>'], 'c' => 3];
                 }
 
@@ -50,14 +56,48 @@ class PostDataHelperMarkupTest extends WP_UnitTestCase
         $response = vchelper('Filters')->fire('vcv:ajax:getDynamicPost:adminNonce', [], ['sourceId' => $postId]);
 
         $postData = $response['postData'];
-        $this->assertNoHelperMarkup($postData['post_excerpt']);
-        $this->assertStringContainsString('class="vcvhelper"', $postData['post_excerpt']);
-        $this->assertStringContainsString('Excerpt', $postData['post_excerpt']);
-        $this->assertNoHelperMarkup($postData['customMetaField:x']);
-        $this->assertStringContainsString('>m</i>', $postData['customMetaField:x']);
-        $this->assertNoHelperMarkup($postData['nested']['a']['b']);
+        $this->assertSame('<span class="vcvhelper"    >Excerpt</span><!---->', $postData['post_excerpt']);
+        $this->assertSame('<i title="t"  >m</i>', $postData['customMetaField:x']);
+        $this->assertSame('<u  >n</u>', $postData['nested']['a']['b']);
         $this->assertSame(3, $postData['nested']['c']);
         $this->assertSame((string)$postId, $postData['post_id']);
+    }
+
+    public function testWholeHelperAttributesAreRemoved()
+    {
+        $cases = [
+            '<img src=x data-vcvs-onerror="1">' => '<img src=x  >',
+            // Attributes on both sides stay apart.
+            '<a on data-vcvs-y=1 error=1>t</a>' => '<a on   error=1>t</a>',
+            '<a title="a>b" data-vcvs-html="x">t</a>' => '<a title="a>b"  >t</a>',
+            "<b data-vcvs-a='1' DATA-VCVS-B=2 data-vcvs-c>x</b>" => '<b      >x</b>',
+            '<b title="1"data-vcvs-a="2">x</b>' => '<b title="1" >x</b>',
+            '<img/data-vcvs-onerror=1/src=x>' => '<img/ >',
+            '<img src=x data-vcvs-onerror=1' => '<img src=x  ',
+            '</b data-vcvs-x=1>' => '</b  >',
+            '<!-- <a title=" --><img data-vcvs-onerror=1>' => '<!-- <a title=" --><img  >',
+            '<!--> <img data-vcvs-a=1>' => '<!--> <img  >',
+            // A comment with a marker is replaced, so the text around it can't join.
+            '<<!--[vcvSourceHtml]x[/vcvSourceHtml]-->img src=x>' => '<<!---->img src=x>',
+        ];
+        foreach ($cases as $value => $expected) {
+            $this->assertSame($expected, $this->strip($value), $value);
+        }
+    }
+
+    public function testTextAndOtherAttributesAreKept()
+    {
+        $values = [
+            '<img title="data-vcvs-x=" alt=" onerror=1 ">',
+            'text data-vcvs-x and vcvSourceHtml stay',
+            '<a href="https://e.com/?q=data-vcvs-x">l</a>',
+            '{"a":"data-vcvs-x"}',
+            '<i data-vdata-vcvs-cvs-html="z">m</i>',
+            '<? data-vcvs-y ?>',
+        ];
+        foreach ($values as $value) {
+            $this->assertSame($value, $this->strip($value));
+        }
     }
 
     public function testPostDataWithoutHelperMarkupIsKept()

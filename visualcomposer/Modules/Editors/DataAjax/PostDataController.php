@@ -86,15 +86,124 @@ class PostDataController extends Container implements Module
 
             return $value;
         }
-        if (!is_string($value)) {
+        if (!is_string($value) || !preg_match('/data-vcvs-|vcvSourceHtml/i', $value)) {
             return $value;
         }
-        do {
-            $previous = $value;
-            // Removing one can join the text around it into another.
-            $value = (string)preg_replace('/data-vcvs-|vcvSourceHtml/i', '', $value);
-        } while ($value !== $previous);
 
-        return $value;
+        return $this->removeHelperAttributes($value);
+    }
+
+    /**
+     * Remove whole data-vcvs-* attributes from tags and comments with vcvSourceHtml markers.
+     * Read from left to right as a browser reads HTML; text and other attributes stay as they are.
+     *
+     * @param string $html
+     *
+     * @return string
+     */
+    protected function removeHelperAttributes($html)
+    {
+        $output = '';
+        $length = strlen($html);
+        $position = 0;
+        while (($start = strpos($html, '<', $position)) !== false) {
+            $output .= substr($html, $position, $start - $position);
+            $next = substr($html, $start + 1, 1);
+            $afterNext = substr($html, $start + 2, 1);
+            if (substr($html, $start, 4) === '<!--') {
+                $end = $this->getCommentEnd($html, $start);
+                $comment = substr($html, $start, $end - $start);
+                // Replaced, not removed, so the text around it can't join into a tag.
+                $output .= stripos($comment, 'vcvSourceHtml') === false ? $comment : '<!---->';
+                $position = $end;
+            } elseif (ctype_alpha($next) || ($next === '/' && ctype_alpha($afterNext))) {
+                list($tag, $position) = $this->readTag($html, $start);
+                $output .= $tag;
+            } elseif ($next === '!' || $next === '?' || $next === '/') {
+                // A bogus comment, ends at the first ">".
+                $end = strpos($html, '>', $start + 1);
+                $end = $end === false ? $length : $end + 1;
+                $output .= substr($html, $start, $end - $start);
+                $position = $end;
+            } else {
+                $output .= '<';
+                $position = $start + 1;
+            }
+        }
+
+        return $output . substr($html, $position);
+    }
+
+    /**
+     * @param string $html
+     * @param int $start Position of "<!--".
+     *
+     * @return int Position after the comment.
+     */
+    protected function getCommentEnd($html, $start)
+    {
+        if (preg_match('/\G<!--(?:>|->)/', $html, $matches, 0, $start)) {
+            return $start + strlen($matches[0]);
+        }
+        $ends = [];
+        foreach (['-->', '--!>'] as $closing) {
+            $found = strpos($html, $closing, $start + 4);
+            if ($found !== false) {
+                $ends[] = $found + strlen($closing);
+            }
+        }
+
+        return $ends ? min($ends) : strlen($html);
+    }
+
+    /**
+     * Read a start or end tag and write it without data-vcvs-* attributes.
+     *
+     * @param string $html
+     * @param int $start Position of "<".
+     *
+     * @return array The tag and the position after it.
+     */
+    protected function readTag($html, $start)
+    {
+        $whitespace = " \t\n\f\r";
+        $length = strlen($html);
+        $position = $start + 1;
+        $position += strcspn($html, $whitespace . '/>', $position);
+        $tag = substr($html, $start, $position - $start);
+        while ($position < $length) {
+            $char = $html[ $position ];
+            if ($char === '>') {
+                return [$tag . '>', $position + 1];
+            }
+            if (strpos($whitespace . '/', $char) !== false) {
+                $tag .= $char;
+                $position++;
+                continue;
+            }
+            // The first character of a name can be "=".
+            $nameStart = $position;
+            $position++;
+            $position += strcspn($html, $whitespace . '/>=', $position);
+            $name = substr($html, $nameStart, $position - $nameStart);
+            $valueEnd = $position + strspn($html, $whitespace, $position);
+            if (substr($html, $valueEnd, 1) === '=') {
+                $valueEnd++;
+                $valueEnd += strspn($html, $whitespace, $valueEnd);
+                $quote = substr($html, $valueEnd, 1);
+                if ($quote === '"' || $quote === "'") {
+                    $closing = strpos($html, $quote, $valueEnd + 1);
+                    $valueEnd = $closing === false ? $length : $closing + 1;
+                } elseif ($quote !== '>') {
+                    $valueEnd += strcspn($html, $whitespace . '>', $valueEnd);
+                }
+                $position = $valueEnd;
+            }
+            // A space in place of the attribute, so the attributes around it stay apart.
+            $tag .= stripos($name, 'data-vcvs-') === 0 ? ' ' : substr($html, $nameStart, $position - $nameStart);
+        }
+
+        // A tag at the end of the value: markup can follow it in the editor.
+        return [$tag, $length];
     }
 }
