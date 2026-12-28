@@ -23,6 +23,13 @@ class WooCommerceController extends Container implements Module
     use EventsFilters;
     use WpFiltersActions;
 
+    /**
+     * Template parts already loaded in this request, by theme//slug.
+     *
+     * @var array
+     */
+    protected $templateParts = [];
+
     public function __construct()
     {
         $this->wpAddAction('plugins_loaded', 'initialize', 16);
@@ -373,42 +380,60 @@ class WooCommerceController extends Container implements Module
     /**
      * Check if the blocks have a footer the Theme Builder footer replaces: any block with
      * the footer HTML element or area, or a template part whose slug is a footer-area part.
+     * Blocks inside the template parts the blocks use are checked too.
      *
      * @param array $blocks
+     * @param array $visited Template parts already checked, by theme//slug.
+     * @param int $depth
      *
      * @return bool
      */
-    protected function hasFooterTemplatePart($blocks)
+    protected function hasFooterTemplatePart($blocks, $visited = [], $depth = 0)
     {
+        if (!is_array($blocks) || $depth > 10) {
+            return false;
+        }
         foreach ($blocks as $block) {
             if (!is_array($block)) {
                 continue;
             }
             $attrs = isset($block['attrs']) && is_array($block['attrs']) ? $block['attrs'] : [];
-            if (!empty($attrs['tagName'])) {
-                $area = $attrs['tagName'];
-            } elseif (!empty($attrs['area'])) {
-                $area = $attrs['area'];
-            } elseif (
+            $templatePart = false;
+            if (
                 isset($block['blockName'])
                 && $block['blockName'] === 'core/template-part'
                 && !empty($attrs['slug'])
                 && is_string($attrs['slug'])
             ) {
-                $area = $this->getTemplatePartArea(
-                    $attrs['slug'],
-                    !empty($attrs['theme']) && is_string($attrs['theme']) ? $attrs['theme'] : ''
-                );
+                $theme = !empty($attrs['theme']) && is_string($attrs['theme']) ? $attrs['theme'] : get_stylesheet();
+                $templatePartKey = $theme . '//' . $attrs['slug'];
+                $templatePart = $this->getTemplatePart($attrs['slug'], $theme);
+            }
+            if (!empty($attrs['tagName'])) {
+                $area = $attrs['tagName'];
+            } elseif (!empty($attrs['area'])) {
+                $area = $attrs['area'];
             } else {
-                $area = '';
+                $area = $templatePart ? $templatePart['area'] : '';
             }
             if ($area === 'footer') {
                 return true;
             }
             if (
+                $templatePart
+                && $templatePart['content'] !== ''
+                && !isset($visited[ $templatePartKey ])
+                && $this->hasFooterTemplatePart(
+                    parse_blocks($templatePart['content']),
+                    $visited + [$templatePartKey => true],
+                    $depth + 1
+                )
+            ) {
+                return true;
+            }
+            if (
                 !empty($block['innerBlocks'])
-                && is_array($block['innerBlocks'])
-                && $this->hasFooterTemplatePart($block['innerBlocks'])
+                && $this->hasFooterTemplatePart($block['innerBlocks'], $visited, $depth + 1)
             ) {
                 return true;
             }
@@ -418,22 +443,32 @@ class WooCommerceController extends Container implements Module
     }
 
     /**
-     * Get the area of a theme template part, for example 'footer' for a part with another slug.
+     * Get the area and content of a template part, for example 'footer' for a part with another slug.
      *
      * @param string $slug
      * @param string $theme
      *
-     * @return string
+     * @return array|false ['area' => string, 'content' => string] or false when the part isn't found.
      */
-    protected function getTemplatePartArea($slug, $theme = '')
+    protected function getTemplatePart($slug, $theme)
     {
-        if (!function_exists('get_block_template')) {
-            return '';
+        $key = $theme . '//' . $slug;
+        if (!array_key_exists($key, $this->templateParts)) {
+            $this->templateParts[ $key ] = false;
+            $templatePart = null;
+            if (function_exists('get_block_template')) {
+                $templatePart = get_block_template($key, 'wp_template_part');
+            }
+            if ($templatePart) {
+                $hasContent = !empty($templatePart->content) && is_string($templatePart->content);
+                $this->templateParts[ $key ] = [
+                    'area' => !empty($templatePart->area) ? (string)$templatePart->area : '',
+                    'content' => $hasContent ? $templatePart->content : '',
+                ];
+            }
         }
-        $theme = $theme ? $theme : get_stylesheet();
-        $templatePart = get_block_template($theme . '//' . $slug, 'wp_template_part');
 
-        return $templatePart && !empty($templatePart->area) ? (string)$templatePart->area : '';
+        return $this->templateParts[ $key ];
     }
 
     /**

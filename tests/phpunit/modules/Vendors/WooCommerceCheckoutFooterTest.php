@@ -4,9 +4,20 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
 {
     protected $registeredFooterPostType = false;
 
+    protected function resetTemplatePartCache()
+    {
+        $property = new ReflectionProperty(
+            \VisualComposer\Modules\Vendors\Plugins\WooCommerceController::class,
+            'templateParts'
+        );
+        $property->setAccessible(true);
+        $property->setValue(vcapp(\VisualComposer\Modules\Vendors\Plugins\WooCommerceController::class), []);
+    }
+
     public function setUp(): void
     {
         parent::setUp();
+        $this->resetTemplatePartCache();
         if (!post_type_exists('vcv_footers')) {
             register_post_type('vcv_footers', ['public' => false]);
             $this->registeredFooterPostType = true;
@@ -24,6 +35,7 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
         }
         unset($GLOBALS['post']);
         vchelper('Request')->setData([]);
+        $this->resetTemplatePartCache();
         parent::tearDown();
     }
 
@@ -90,25 +102,48 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
         }
     }
 
-    public function testFooterIsDetectedLikeTheThemeBuilderDoes()
+    /**
+     * @param array $templateParts Parts by theme//slug: ['area' => string, 'content' => string].
+     *
+     * @return \Closure Checks the given content with the template parts above.
+     */
+    protected function hasFooterWithTemplateParts(array $templateParts)
     {
         $controller = $this->getMockBuilder(\VisualComposer\Modules\Vendors\Plugins\WooCommerceController::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getTemplatePartArea'])
+            ->onlyMethods(['getTemplatePart'])
             ->getMock();
-        $controller->method('getTemplatePartArea')->willReturnMap(
-            [
-                ['site-bottom', '', 'footer'],
-                ['footer', '', 'footer'],
-                ['checkout-header', 'woocommerce/woocommerce', 'header'],
-                ['missing', '', ''],
-            ]
+        $calls = new ArrayObject();
+        $controller->method('getTemplatePart')->willReturnCallback(
+            function ($slug, $theme) use ($templateParts, $calls) {
+                $key = $theme . '//' . $slug;
+                $calls[] = $key;
+
+                return isset($templateParts[ $key ]) ? $templateParts[ $key ] : false;
+            }
         );
         $reflection = new ReflectionMethod($controller, 'hasFooterTemplatePart');
         $reflection->setAccessible(true);
-        $has = function ($content) use ($reflection, $controller) {
-            return $reflection->invoke($controller, parse_blocks($content));
+
+        return function ($content) use ($reflection, $controller, $calls) {
+            $calls->exchangeArray([]);
+            $result = $reflection->invoke($controller, parse_blocks($content));
+            $this->assertLessThan(50, count($calls));
+
+            return $result;
         };
+    }
+
+    public function testFooterIsDetectedLikeTheThemeBuilderDoes()
+    {
+        $theme = get_stylesheet();
+        $has = $this->hasFooterWithTemplateParts(
+            [
+                $theme . '//site-bottom' => ['area' => 'footer', 'content' => '<p>x</p>'],
+                $theme . '//footer' => ['area' => 'footer', 'content' => ''],
+                'woocommerce/woocommerce//checkout-header' => ['area' => 'header', 'content' => '<p>x</p>'],
+            ]
+        );
 
         // A template part whose slug is a footer-area part.
         $this->assertTrue($has('<!-- wp:template-part {"slug":"site-bottom"} /-->'));
@@ -122,11 +157,46 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
             $has('<!-- wp:template-part {"slug":"checkout-header","theme":"woocommerce/woocommerce"} /-->')
         );
         $this->assertFalse($has('<!-- wp:template-part {"slug":"missing"} /-->'));
-        // The HTML element decides first, the slug isn't looked up then.
+        // The HTML element decides first, then the area, then the part's own area.
         $this->assertFalse($has('<!-- wp:template-part {"slug":"site-bottom","tagName":"div"} /-->'));
         $this->assertFalse($has('<!-- wp:template-part {"slug":"site-bottom","area":"header"} /-->'));
         // Only template parts are looked up by slug.
         $this->assertFalse($has('<!-- wp:pattern {"slug":"site-bottom"} /-->'));
+    }
+
+    public function testFooterInsideAnotherTemplatePartIsFound()
+    {
+        $theme = get_stylesheet();
+        $footerGroup = '<!-- wp:group {"tagName":"footer"} --><footer class="wp-block-group"></footer><!-- /wp:group -->';
+        $has = $this->hasFooterWithTemplateParts(
+            [
+                $theme . '//general' => ['area' => 'uncategorized', 'content' => $footerGroup],
+                $theme . '//outer' => [
+                    'area' => 'uncategorized',
+                    'content' => '<!-- wp:template-part {"slug":"general"} /-->',
+                ],
+                $theme . '//plain' => ['area' => 'uncategorized', 'content' => '<p>No footer</p>'],
+                $theme . '//loop' => ['area' => 'uncategorized', 'content' => '<!-- wp:template-part {"slug":"loop"} /-->'],
+                $theme . '//ping' => ['area' => 'uncategorized', 'content' => '<!-- wp:template-part {"slug":"pong"} /-->'],
+                $theme . '//pong' => ['area' => 'uncategorized', 'content' => '<!-- wp:template-part {"slug":"ping"} /-->'],
+                'woocommerce/woocommerce//checkout-header' => ['area' => 'header', 'content' => $footerGroup],
+            ]
+        );
+
+        $this->assertTrue($has('<!-- wp:template-part {"slug":"general"} /-->'));
+        $this->assertTrue($has('<!-- wp:template-part {"slug":"outer"} /-->'));
+        // Blocks inside a part are rendered whatever HTML element the part uses.
+        $this->assertTrue(
+            $has('<!-- wp:template-part {"slug":"checkout-header","theme":"woocommerce/woocommerce","tagName":"header"} /-->')
+        );
+        $this->assertFalse($has('<!-- wp:template-part {"slug":"plain"} /-->'));
+        // Parts that use themselves end without a footer.
+        $this->assertFalse($has('<!-- wp:template-part {"slug":"loop"} /-->'));
+        $this->assertFalse($has('<!-- wp:template-part {"slug":"ping"} /-->'));
+
+        $content = '<!-- wp:template-part {"slug":"general"} /-->';
+        $result = $this->call('addFooterTemplatePart', [[$this->template($content)], 'page-checkout']);
+        $this->assertSame(1, $this->countFooterParts($result[0]->content));
     }
 
     public function testThemeFooterPartWithAnotherSlugIsFound()
