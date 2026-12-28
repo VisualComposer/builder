@@ -341,7 +341,7 @@ class TemplatesUpdater extends Container implements Module
             get_the_ID()
         );
 
-        self::$needAttachmentMetadataList[$attachmentId] = $imageNewUrl;
+        self::$needAttachmentMetadataList[ $attachmentId ] = $attachmentId;
 
         $this->importedImages[ $imageUrl ] = [
             'id' => $attachment,
@@ -352,20 +352,100 @@ class TemplatesUpdater extends Container implements Module
     }
 
     /**
-     * Update attachment.
+     * Update the metadata of an image imported with a Hub template.
+     * The file is always the attachment's own file in the uploads folder, never a path from the request.
      *
      * @param \VisualComposer\Helpers\Request $requestHelper
      *
      * @return bool[]
+     * @throws \Exception
      */
     protected function updateAttachment(Request $requestHelper)
     {
         $attachmentId = $requestHelper->input('vcv-attachment-id');
-        $attachmentPath = $requestHelper->input('vcv-attachment-path');
+        $attachmentId = is_numeric($attachmentId) ? (int)$attachmentId : 0;
+        if (
+            !$attachmentId
+            || get_post_type($attachmentId) !== 'attachment'
+            || !$this->canImportTemplates()
+            || !vchelper('AccessCurrentUser')->wpAll(['edit_post', $attachmentId])->get()
+        ) {
+            return ['status' => false];
+        }
+
+        $attachmentPath = $this->getAttachmentPath($attachmentId);
+        if (!$attachmentPath) {
+            return ['status' => false];
+        }
 
         $this->updateAttachmentMeta($attachmentId, $attachmentPath);
 
         return ['status' => true];
+    }
+
+    /**
+     * Templates are imported from the Hub (template download, needs the templates Hub part)
+     * and on the Update screen (Hub update actions, also run by users with manage_options).
+     *
+     * @return bool
+     */
+    protected function canImportTemplates()
+    {
+        return vchelper('HubDownload')->hasAccess('elements_templates_blocks')
+            || vchelper('AccessCurrentUser')->wpAll('manage_options')->get();
+    }
+
+    /**
+     * Get the attachment's file if it is a local file inside the uploads folder.
+     *
+     * @param int $attachmentId
+     *
+     * @return string|false
+     */
+    protected function getAttachmentPath($attachmentId)
+    {
+        $attachmentPath = get_attached_file($attachmentId, true);
+        $uploadDir = wp_upload_dir(null, false);
+        $baseDir = isset($uploadDir['basedir']) ? $uploadDir['basedir'] : '';
+        // Stream wrappers (scheme://) are never accepted, also not as the uploads folder.
+        if (!$this->isLocalPath($attachmentPath) || !$this->isLocalPath($baseDir)) {
+            return false;
+        }
+
+        $baseDir = realpath($baseDir);
+        $realPath = realpath($attachmentPath);
+        if (!$baseDir || !$realPath || !is_file($realPath) || !$this->isPathInsideDir($realPath, $baseDir)) {
+            return false;
+        }
+
+        return $attachmentPath;
+    }
+
+    /**
+     * @param mixed $path
+     *
+     * @return bool
+     */
+    protected function isLocalPath($path)
+    {
+        return is_string($path) && $path !== '' && strpos($path, '://') === false;
+    }
+
+    /**
+     * Check that a resolved path is inside a resolved folder.
+     * Both are normalised, so Windows paths with backslashes compare correctly.
+     *
+     * @param string $realPath
+     * @param string $realDir
+     *
+     * @return bool
+     */
+    protected function isPathInsideDir($realPath, $realDir)
+    {
+        $realPath = wp_normalize_path($realPath);
+        $realDir = trailingslashit(wp_normalize_path($realDir));
+
+        return strpos($realPath, $realDir) === 0;
     }
 
     /**

@@ -111,20 +111,32 @@ class UpdateBePage extends Container implements Module
         $this->addSubmenuPage($page, false);
     }
 
-    protected function beforeRender()
+    /**
+     * @param \VisualComposer\Helpers\Hub\Update $updateHelper
+     */
+    protected function beforeRender(Update $updateHelper)
     {
-        wp_enqueue_script('vcv:wpUpdate:script');
         wp_enqueue_style('vcv:wpVcSettings:style');
+        if (!$updateHelper->canRunRequiredActions($updateHelper->getRequiredActions())) {
+            // Hub actions need Hub access or manage_options: show a notice instead of the update process.
+            return;
+        }
+        wp_enqueue_script('vcv:wpUpdate:script');
         wp_enqueue_script('vcv:assets:runtime:script');
     }
 
     /**
      * @param $response
+     * @param \VisualComposer\Helpers\Hub\Update $updateHelper
      *
      * @return string
      */
-    protected function afterRender($response)
+    protected function afterRender($response, Update $updateHelper)
     {
+        if (!$updateHelper->canRunRequiredActions($updateHelper->getRequiredActions())) {
+            return $response . $updateHelper->getUpdateNotice();
+        }
+
         return $response . implode('', vcfilter('vcv:update:extraOutput', []));
     }
 }

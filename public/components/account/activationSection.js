@@ -214,11 +214,10 @@ export default class ActivationSectionProvider extends React.Component {
   processAdditionalAction (additionalActionList) {
     this.setState({ activeAdditionalAction: Object.keys(additionalActionList).length })
 
-    for (const [id, path] of Object.entries(additionalActionList)) {
+    for (const id of Object.keys(additionalActionList)) {
       dataProcessor.appAdminServerRequest({
         'vcv-action': 'hub:update:attachment:meta:adminNonce',
         'vcv-attachment-id': id,
-        'vcv-attachment-path': path,
         'vcv-nonce': dataManager.get('nonce')
       }).then(() => {
         this.setState(() => ({
