@@ -276,9 +276,15 @@ class WooCommerceController extends Container implements Module
             $templateType !== 'wp_template'
             || !is_array($templates)
             || is_admin()
+            || wp_doing_ajax()
             || (defined('REST_REQUEST') && REST_REQUEST)
+            // The editor asks the front end for the template of a page, keep it as saved.
+            || vchelper('Request')->exists('_wp-find-template')
+            // Before the main query, the current page isn't known yet.
+            || !did_action('wp')
             || !function_exists('wp_is_block_theme')
             || !wp_is_block_theme()
+            || !function_exists('is_checkout')
             || !is_checkout()
             || !$this->getCheckoutFooterId()
         ) {

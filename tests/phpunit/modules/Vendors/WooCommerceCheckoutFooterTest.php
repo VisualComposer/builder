@@ -74,4 +74,12 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
         $result = $this->call('addFooterTemplatePart', [['x', null], 'page-checkout']);
         $this->assertSame(['x', null], $result);
     }
+
+    public function testFilterKeepsOtherTemplateTypes()
+    {
+        $templates = [$this->template('<!-- wp:post-content /-->')];
+        $result = $this->call('addCheckoutFooterTemplatePart', [$templates, [], 'wp_template_part']);
+        $this->assertSame($templates, $result);
+        $this->assertSame('x', $this->call('addCheckoutFooterTemplatePart', ['x', [], 'wp_template']));
+    }
 }
