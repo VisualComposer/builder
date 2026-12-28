@@ -71,9 +71,7 @@ class PostDataController extends Container implements Module
     }
 
     /**
-     * Values of other posts (excerpt, custom fields) are shown in the editor's helpers, which decode
-     * data-vcvs-* attributes and remove vcvSourceHtml comment markers. No post value needs them, so they are removed
-     * from every value, whoever wrote it.
+     * Editor helper attributes and markers are removed from post values sent to the editor.
      *
      * @param mixed $value
      *

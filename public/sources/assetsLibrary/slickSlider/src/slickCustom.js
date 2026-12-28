@@ -141,8 +141,7 @@ import './slickCustom.less';
       _.windowWidth = 0;
       _.windowTimer = null;
 
-      // Options come only from the script that starts the slider. The data-slick attribute is not read:
-      // markup could set options that reach jQuery and are parsed as HTML (arrows, dots, asNavFor).
+      // Options come only from the script that starts the slider; the data-slick attribute is not read.
       _.options = $.extend({}, _.defaults, settings);
 
       _.currentSlide = _.options.initialSlide;

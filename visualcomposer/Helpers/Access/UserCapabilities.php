@@ -248,8 +248,8 @@ class UserCapabilities implements Helper
 
     /**
      * Sanitize post content that was not written by a trusted user before the editor imports it:
-     * HTML goes through wp_kses_post, then reserved editor attributes (data-vcvs-*, which the editor
-     * decodes and parses again) and unsafe URL schemes are removed. Only block markers and the
+     * HTML goes through wp_kses_post, then reserved editor attributes (data-vcvs-*) and unsafe URL schemes
+     * are removed. Only block markers and the
      * more, nextpage and noteaser comments are kept. Quotes in text are encoded, except inside shortcodes,
      * so they still work after the editor saves the content.
      *
@@ -288,7 +288,7 @@ class UserCapabilities implements Helper
     /**
      * Keep a comment of untrusted post content only when it is a block marker as the block editor writes it
      * (it writes < and > in attributes as \u003c and \u003e) or the more, nextpage or noteaser tag.
-     * The editor turns comments that start with [vcvSourceHtml] into HTML, these never match.
+     * Other comments are removed.
      *
      * @param string $comment
      *
