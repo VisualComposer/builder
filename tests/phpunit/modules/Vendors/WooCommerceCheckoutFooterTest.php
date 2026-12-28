@@ -4,6 +4,20 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
 {
     protected $registeredFooterPostType = false;
 
+    /**
+     * Callbacks this test added to WordPress hooks: [hook, callback, priority].
+     *
+     * @var array
+     */
+    protected $addedFilters = [];
+
+    /**
+     * did_action('wp') before the test: false when it wasn't set.
+     *
+     * @var int|false
+     */
+    protected $wpActionCount = false;
+
     protected function resetTemplatePartCache()
     {
         $property = new ReflectionProperty(
@@ -17,6 +31,7 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
     public function setUp(): void
     {
         parent::setUp();
+        $this->wpActionCount = isset($GLOBALS['wp_actions']['wp']) ? $GLOBALS['wp_actions']['wp'] : false;
         $this->resetTemplatePartCache();
         if (!post_type_exists('vcv_footers')) {
             register_post_type('vcv_footers', ['public' => false]);
@@ -36,6 +51,16 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
         unset($GLOBALS['post']);
         vchelper('Request')->setData([]);
         $this->resetTemplatePartCache();
+        foreach ($this->addedFilters as $filter) {
+            remove_filter($filter[0], $filter[1], $filter[2]);
+        }
+        $this->addedFilters = [];
+        if ($this->wpActionCount === false) {
+            unset($GLOBALS['wp_actions']['wp']);
+        } else {
+            $GLOBALS['wp_actions']['wp'] = $this->wpActionCount;
+        }
+        unset($GLOBALS['current_screen']);
         parent::tearDown();
     }
 
@@ -244,6 +269,106 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
         $result = $this->call('addCheckoutFooterTemplatePart', [$templates, [], 'wp_template_part']);
         $this->assertSame($templates, $result);
         $this->assertSame('x', $this->call('addCheckoutFooterTemplatePart', ['x', [], 'wp_template']));
+    }
+
+    protected function addTestFilter($hook, $callback, $priority = 10, $args = 1)
+    {
+        add_filter($hook, $callback, $priority, $args);
+        $this->addedFilters[] = [$hook, $callback, $priority];
+    }
+
+    /**
+     * Hook the checkout footer filter of a controller where the WooCommerce checkout
+     * of a block theme, the REST check and the footer are given, and the rest is real.
+     *
+     * @param bool $isRestRequest
+     */
+    protected function hookCheckoutFilter($isRestRequest = false)
+    {
+        $controller = $this->getMockBuilder(\VisualComposer\Modules\Vendors\Plugins\WooCommerceController::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['isRestRequest', 'isBlockThemeCheckout', 'getCheckoutFooterId'])
+            ->getMock();
+        $controller->method('isRestRequest')->willReturn($isRestRequest);
+        $controller->method('isBlockThemeCheckout')->willReturn(true);
+        $controller->method('getCheckoutFooterId')->willReturn(10);
+        $reflection = new ReflectionMethod($controller, 'addCheckoutFooterTemplatePart');
+        $reflection->setAccessible(true);
+        $this->addTestFilter(
+            'get_block_templates',
+            function ($templates, $query, $templateType) use ($reflection, $controller) {
+                return $reflection->invoke($controller, $templates, $query, $templateType);
+            },
+            100,
+            3
+        );
+        // A front-end request after the main query, other than AJAX (another test may define DOING_AJAX).
+        $this->addTestFilter('wp_doing_ajax', '__return_false');
+        $GLOBALS['wp_actions']['wp'] = 1;
+        unset($GLOBALS['current_screen']);
+        vchelper('Request')->setData([]);
+    }
+
+    protected function filterCheckoutTemplate()
+    {
+        $content = '<!-- wp:template-part {"slug":"checkout-header","tagName":"header"} /-->';
+
+        return apply_filters('get_block_templates', [$this->template($content)], [], 'wp_template');
+    }
+
+    public function testFilterAddsFooterPartOnBlockCheckout()
+    {
+        $this->hookCheckoutFilter();
+
+        $result = $this->filterCheckoutTemplate();
+        $this->assertSame(1, $this->countFooterParts($result[0]->content));
+
+        // Running the filter again on its own result doesn't add a second part.
+        $again = apply_filters('get_block_templates', $result, [], 'wp_template');
+        $this->assertSame(1, $this->countFooterParts($again[0]->content));
+    }
+
+    public function testFilterKeepsTemplatesInAdmin()
+    {
+        require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+        require_once ABSPATH . 'wp-admin/includes/screen.php';
+        $this->hookCheckoutFilter();
+        set_current_screen('dashboard');
+        $this->assertTrue(is_admin());
+
+        $this->assertSame(0, $this->countFooterParts($this->filterCheckoutTemplate()[0]->content));
+    }
+
+    public function testFilterKeepsTemplatesInAjax()
+    {
+        $this->hookCheckoutFilter();
+        $this->addTestFilter('wp_doing_ajax', '__return_true', 20);
+
+        $this->assertSame(0, $this->countFooterParts($this->filterCheckoutTemplate()[0]->content));
+    }
+
+    public function testFilterKeepsTemplatesInRest()
+    {
+        $this->hookCheckoutFilter(true);
+
+        $this->assertSame(0, $this->countFooterParts($this->filterCheckoutTemplate()[0]->content));
+    }
+
+    public function testFilterKeepsTemplatesForTheEditorTemplateLookup()
+    {
+        $this->hookCheckoutFilter();
+        vchelper('Request')->setData(['_wp-find-template' => 'true']);
+
+        $this->assertSame(0, $this->countFooterParts($this->filterCheckoutTemplate()[0]->content));
+    }
+
+    public function testFilterKeepsTemplatesBeforeTheMainQuery()
+    {
+        $this->hookCheckoutFilter();
+        unset($GLOBALS['wp_actions']['wp']);
+        $this->assertSame(0, did_action('wp'));
+
+        $this->assertSame(0, $this->countFooterParts($this->filterCheckoutTemplate()[0]->content));
     }
 
     protected function footer($status = 'publish')

@@ -284,21 +284,39 @@ class WooCommerceController extends Container implements Module
             || !is_array($templates)
             || is_admin()
             || wp_doing_ajax()
-            || (defined('REST_REQUEST') && REST_REQUEST)
+            || $this->isRestRequest()
             // The editor asks the front end for the template of a page, keep it as saved.
             || vchelper('Request')->exists('_wp-find-template')
             // Before the main query, the current page isn't known yet.
             || !did_action('wp')
-            || !function_exists('wp_is_block_theme')
-            || !wp_is_block_theme()
-            || !function_exists('is_checkout')
-            || !is_checkout()
+            || !$this->isBlockThemeCheckout()
             || !$this->getCheckoutFooterId()
         ) {
             return $templates;
         }
 
         return $this->addFooterTemplatePart($templates, 'page-checkout');
+    }
+
+    /**
+     * @return bool
+     */
+    protected function isRestRequest()
+    {
+        return defined('REST_REQUEST') && REST_REQUEST;
+    }
+
+    /**
+     * Check if the current page is the WooCommerce checkout shown with a block theme.
+     *
+     * @return bool
+     */
+    protected function isBlockThemeCheckout()
+    {
+        return function_exists('wp_is_block_theme')
+            && wp_is_block_theme()
+            && function_exists('is_checkout')
+            && is_checkout();
     }
 
     /**
