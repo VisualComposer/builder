@@ -242,6 +242,10 @@ const options = {
     {
       value: 'ETH',
       label: 'Ethereum'
+    },
+    {
+      value: 'XNO',
+      label: 'Nano'
     }
   ]
 }
