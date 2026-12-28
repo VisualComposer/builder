@@ -52,7 +52,7 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
 
     protected function countFooterParts($content)
     {
-        return substr_count($content, '<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->');
+        return substr_count($content, '<!-- wp:template-part {"tagName":"footer"} /-->');
     }
 
     public function testFooterPartIsAddedToTemplateWithoutFooter()
@@ -87,6 +87,24 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
         }
     }
 
+    public function testThemeFooterPartWithAnotherSlugIsFound()
+    {
+        $partId = $this->factory->post->create(
+            ['post_type' => 'wp_template_part', 'post_name' => 'site-bottom', 'post_status' => 'publish']
+        );
+        wp_set_object_terms($partId, get_stylesheet(), 'wp_theme');
+        wp_set_object_terms($partId, 'footer', 'wp_template_part_area');
+
+        $content = '<!-- wp:template-part {"slug":"site-bottom"} /-->';
+        $result = $this->call('addFooterTemplatePart', [[$this->template($content)], 'page-checkout']);
+        $this->assertSame($content, $result[0]->content);
+
+        // A part that isn't a footer doesn't count.
+        $content = '<!-- wp:template-part {"slug":"checkout-header","theme":"woocommerce/woocommerce"} /-->';
+        $result = $this->call('addFooterTemplatePart', [[$this->template($content)], 'page-checkout']);
+        $this->assertSame(1, $this->countFooterParts($result[0]->content));
+    }
+
     public function testOtherTemplatesAreNotChanged()
     {
         $content = '<!-- wp:template-part {"slug":"header"} /--><!-- wp:post-content /-->';
@@ -98,6 +116,11 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
     {
         $result = $this->call('addFooterTemplatePart', [['x', null], 'page-checkout']);
         $this->assertSame(['x', null], $result);
+    }
+
+    public function testNestedInvalidBlocksDontRaiseNotices()
+    {
+        $this->assertFalse($this->call('hasFooterTemplatePart', [[null, 'x', ['innerBlocks' => 'x']]]));
     }
 
     public function testFilterKeepsOtherTemplateTypes()

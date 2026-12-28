@@ -343,6 +343,7 @@ class WooCommerceController extends Container implements Module
 
     /**
      * Add a footer template part to the block template with the given slug when it doesn't have one.
+     * The part has no slug, so it renders nothing unless the Theme Builder footer replaces it.
      *
      * @param \WP_Block_Template[] $templates
      * @param string $slug
@@ -362,7 +363,7 @@ class WooCommerceController extends Container implements Module
                 continue;
             }
             $template = clone $template;
-            $template->content .= "\n" . '<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->';
+            $template->content .= "\n" . '<!-- wp:template-part {"tagName":"footer"} /-->';
             $templates[ $key ] = $template;
         }
 
@@ -377,6 +378,9 @@ class WooCommerceController extends Container implements Module
     protected function hasFooterTemplatePart($blocks)
     {
         foreach ($blocks as $block) {
+            if (!is_array($block)) {
+                continue;
+            }
             if (isset($block['blockName']) && $block['blockName'] === 'core/template-part') {
                 $attrs = isset($block['attrs']) && is_array($block['attrs']) ? $block['attrs'] : [];
                 foreach (['tagName', 'area', 'slug'] as $attr) {
@@ -384,13 +388,48 @@ class WooCommerceController extends Container implements Module
                         return true;
                     }
                 }
+                if (
+                    empty($attrs['tagName'])
+                    && empty($attrs['area'])
+                    && !empty($attrs['slug'])
+                    && is_string($attrs['slug'])
+                    && $this->getTemplatePartArea(
+                        $attrs['slug'],
+                        !empty($attrs['theme']) && is_string($attrs['theme']) ? $attrs['theme'] : ''
+                    ) === 'footer'
+                ) {
+                    return true;
+                }
             }
-            if (!empty($block['innerBlocks']) && $this->hasFooterTemplatePart($block['innerBlocks'])) {
+            if (
+                !empty($block['innerBlocks'])
+                && is_array($block['innerBlocks'])
+                && $this->hasFooterTemplatePart($block['innerBlocks'])
+            ) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Get the area of a theme template part, for example 'footer' for a part with another slug.
+     *
+     * @param string $slug
+     * @param string $theme
+     *
+     * @return string
+     */
+    protected function getTemplatePartArea($slug, $theme = '')
+    {
+        if (!function_exists('get_block_template')) {
+            return '';
+        }
+        $theme = $theme ? $theme : get_stylesheet();
+        $templatePart = get_block_template($theme . '//' . $slug, 'wp_template_part');
+
+        return $templatePart && !empty($templatePart->area) ? (string)$templatePart->area : '';
     }
 
     /**
