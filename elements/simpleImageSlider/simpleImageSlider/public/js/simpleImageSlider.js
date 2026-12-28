@@ -35,7 +35,12 @@
       // Use `function` keyword instead of arrow function for correct `this` keyword scope
       sliders.each(function () {
         const slider = $(this)
-        initSlider(slider)
+        // A list that can't be started (for example markup in post content) must not stop the other sliders.
+        try {
+          initSlider(slider)
+        } catch (e) {
+          window.console && window.console.warn(e)
+        }
       })
     }
   }
