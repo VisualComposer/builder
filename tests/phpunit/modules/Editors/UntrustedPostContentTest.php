@@ -30,39 +30,53 @@ class UntrustedPostContentTest extends WP_UnitTestCase
         return $adminId;
     }
 
+    protected function createPost($authorId, $content, $status = 'publish')
+    {
+        return $this->factory->post->create(
+            [
+                'post_author' => $authorId,
+                'post_status' => $status,
+                'post_content' => $content,
+            ]
+        );
+    }
+
     public function testPostContentOfUntrustedAuthorIsSanitizedForTheEditor()
     {
         $adminId = $this->createAdmin();
+        foreach (['contributor', 'author'] as $role) {
+            $authorId = $this->factory->user->create(['role' => $role]);
+            wp_set_current_user($adminId);
+            $postId = $this->createPost($authorId, $this->content, 'pending');
+
+            $result = $this->getEditorPostContent($postId);
+
+            $this->assertTrue($result['status'], $role);
+            $this->assertStringNotContainsString('data-vcvs-html', $result['post_content'], $role);
+            $this->assertStringContainsString('Helper text', $result['post_content'], $role);
+            $this->assertStringContainsString('data-note="kept"', $result['post_content'], $role);
+            $this->assertStringContainsString('<!-- wp:paragraph -->', $result['post_content'], $role);
+        }
+    }
+
+    public function testPostContentIsSanitizedForAnEditorToo()
+    {
+        $editorId = $this->factory->user->create(['role' => 'editor']);
         $contributorId = $this->factory->user->create(['role' => 'contributor']);
-        wp_set_current_user($adminId);
-        $postId = $this->factory->post->create(
-            [
-                'post_author' => $contributorId,
-                'post_status' => 'pending',
-                'post_content' => $this->content,
-            ]
-        );
+        wp_set_current_user($editorId);
+        $postId = $this->createPost($contributorId, $this->content, 'pending');
 
         $result = $this->getEditorPostContent($postId);
 
-        $this->assertNotFalse($result['status']);
+        $this->assertTrue($result['status']);
         $this->assertStringNotContainsString('data-vcvs-html', $result['post_content']);
-        $this->assertStringContainsString('Helper text', $result['post_content']);
-        $this->assertStringContainsString('data-note="kept"', $result['post_content']);
-        $this->assertStringContainsString('<!-- wp:paragraph -->', $result['post_content']);
     }
 
     public function testPostContentOfTrustedAuthorIsKept()
     {
         $adminId = $this->createAdmin();
         wp_set_current_user($adminId);
-        $postId = $this->factory->post->create(
-            [
-                'post_author' => $adminId,
-                'post_status' => 'publish',
-                'post_content' => $this->content,
-            ]
-        );
+        $postId = $this->createPost($adminId, $this->content);
 
         $result = $this->getEditorPostContent($postId);
 
@@ -75,18 +89,63 @@ class UntrustedPostContentTest extends WP_UnitTestCase
         $adminId = $this->createAdmin();
         $contributorId = $this->factory->user->create(['role' => 'contributor']);
         wp_set_current_user($adminId);
-        $postId = $this->factory->post->create(
-            [
-                'post_author' => $adminId,
-                'post_status' => 'draft',
-                'post_content' => $this->content,
-            ]
-        );
+        $postId = $this->createPost($adminId, $this->content, 'draft');
         update_post_meta($postId, '_edit_last', $contributorId);
 
         $result = $this->getEditorPostContent($postId);
 
         $this->assertStringNotContainsString('data-vcvs-html', $result['post_content']);
+    }
+
+    public function testDeletedAuthorAndEmptyContent()
+    {
+        global $wpdb;
+        $adminId = $this->createAdmin();
+        wp_set_current_user($adminId);
+        $postId = $this->createPost($adminId, $this->content, 'draft');
+        // An author that no longer exists is not trusted.
+        $wpdb->update($wpdb->posts, ['post_author' => 987654321], ['ID' => $postId]);
+        clean_post_cache($postId);
+
+        $result = $this->getEditorPostContent($postId);
+
+        $this->assertStringNotContainsString('data-vcvs-html', $result['post_content']);
+
+        $emptyPostId = $this->createPost($adminId, '', 'draft');
+        $wpdb->update($wpdb->posts, ['post_author' => 987654321], ['ID' => $emptyPostId]);
+        clean_post_cache($emptyPostId);
+
+        $result = $this->getEditorPostContent($emptyPostId);
+
+        $this->assertSame('', $result['post_content']);
+    }
+
+    public function testRevisionContentIsCheckedByRevisionAndParentAuthor()
+    {
+        $adminId = $this->createAdmin();
+        $contributorId = $this->factory->user->create(['role' => 'contributor']);
+        wp_set_current_user($adminId);
+        $postId = $this->createPost($adminId, $this->content, 'draft');
+        $revisionArgs = [
+            'post_type' => 'revision',
+            'post_parent' => $postId,
+            'post_status' => 'inherit',
+            'post_content' => $this->content,
+        ];
+        $untrustedRevisionId = $this->factory->post->create($revisionArgs + ['post_author' => $contributorId]);
+        $trustedRevisionId = $this->factory->post->create($revisionArgs + ['post_author' => $adminId]);
+
+        $helper = vchelper('AccessUserCapabilities');
+        $this->assertFalse($helper->isContentAuthorTrusted($untrustedRevisionId));
+        $this->assertTrue($helper->isContentAuthorTrusted($trustedRevisionId));
+
+        // The editor can load a revision as its source.
+        $result = $this->getEditorPostContent($untrustedRevisionId);
+        $this->assertTrue($result['status']);
+        $this->assertStringNotContainsString('data-vcvs-html', $result['post_content']);
+
+        $result = $this->getEditorPostContent($trustedRevisionId);
+        $this->assertStringContainsString('data-vcvs-html', $result['post_content']);
     }
 
     public function testSanitizeUntrustedPostContent()
@@ -97,10 +156,68 @@ class UntrustedPostContentTest extends WP_UnitTestCase
         $this->assertSame('', $helper->sanitizeUntrustedPostContent(null));
         $sanitized = $helper->sanitizeUntrustedPostContent(
             '<div DATA-VCVS-HTML="x" data-vcvs-other="y" class="a">Text</div><a href="javascript:void(0)">Link</a>'
+            . '<div/data-vcvs-html="x">Slash</div>'
         );
-        $this->assertStringNotContainsStringIgnoringCase('data-vcvs-', $sanitized);
+        $this->assertSame(0, preg_match('/data-vcvs-/i', $sanitized));
         $this->assertStringNotContainsString('javascript:', $sanitized);
         $this->assertStringContainsString('class="a"', $sanitized);
         $this->assertStringContainsString('Text', $sanitized);
+        $this->assertStringContainsString('Slash', $sanitized);
+    }
+
+    public function testSanitizeUntrustedPostContentKeepsTextShortcodesAndBlockMarkers()
+    {
+        $helper = vchelper('AccessUserCapabilities');
+        $content = '<!-- wp:heading {"level":2} --><h2>Say "hi", it\'s `here`</h2><!-- /wp:heading -->'
+            . '<!-- wp:latest-posts {"postsToShow":3} /-->'
+            . "\n" . '[gallery ids="1,2"]' . "\n"
+            . '<p>[caption id="attachment_1" align="alignleft"]Caption "text"[/caption]</p>'
+            . '<p>a</p><!--more Read on--><p>b</p><!--nextpage-->'
+            . '<p><a href="https://example.com/" title="x">Link</a> <img src="https://example.com/a.jpg" alt="Alt text"></p>';
+
+        $sanitized = $helper->sanitizeUntrustedPostContent($content);
+
+        $this->assertStringContainsString('<!-- wp:heading {"level":2} -->', $sanitized);
+        $this->assertStringContainsString('<!-- /wp:heading -->', $sanitized);
+        $this->assertStringContainsString('<!-- wp:latest-posts {"postsToShow":3} /-->', $sanitized);
+        $this->assertStringContainsString('Say &quot;hi&quot;, it&#039;s &#096;here&#096;', $sanitized);
+        // Shortcodes keep their quotes, so they work after the editor saves the content.
+        $this->assertStringContainsString("\n" . '[gallery ids="1,2"]' . "\n", $sanitized);
+        $this->assertStringContainsString('[caption id="attachment_1" align="alignleft"]Caption "text"[/caption]', $sanitized);
+        $this->assertStringContainsString('<!--more Read on-->', $sanitized);
+        $this->assertStringContainsString('<!--nextpage-->', $sanitized);
+        $this->assertStringContainsString('<a href="https://example.com/" title="x">Link</a>', $sanitized);
+        $this->assertStringContainsString('alt="Alt text"', $sanitized);
+    }
+
+    public function testSanitizeUntrustedPostContentRemovesOtherComments()
+    {
+        $helper = vchelper('AccessUserCapabilities');
+        $content = '<p>a</p><!-- note <div class="vcvhelper" data-vcvs-html="&lt;b&gt;x&lt;/b&gt;"> -->'
+            . '<!--[vcvSourceHtml]<div class="vcvhelper" data-vcvs-html="&lt;b&gt;x&lt;/b&gt;"></div>[/vcvSourceHtml]-->'
+            . '<!--[vcvSourceHtml]text[/vcvSourceHtml]-->'
+            . '<!-- wp:paragraph {"a":"<div data-vcvs-html=x>"} --><p>b</p><!-- /wp:paragraph -->'
+            . '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"post_title","currentValue":"<b>t</b>"} -->'
+            . '<p>c</p><!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
+
+        $sanitized = $helper->sanitizeUntrustedPostContent($content);
+
+        $this->assertSame(0, preg_match('/data-vcvs-/i', $sanitized));
+        $this->assertStringNotContainsString('<!--[vcvSourceHtml]', $sanitized);
+        $this->assertStringNotContainsString('<!-- note', $sanitized);
+        $this->assertStringContainsString('<!-- /wp:paragraph -->', $sanitized);
+        $this->assertStringContainsString('<!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->', $sanitized);
+        $this->assertStringContainsString('<p>c</p>', $sanitized);
+    }
+
+    public function testSanitizeUntrustedPostContentDoesNotRestoreQuotesOfPluginShortcodes()
+    {
+        $helper = vchelper('AccessUserCapabilities');
+        $content = '[vcv_widgets key="x"] [vcv_encoded_shortcode text="x"] [vcvSingleImage src="x"]';
+
+        $sanitized = $helper->sanitizeUntrustedPostContent($content);
+
+        $this->assertStringNotContainsString('"', $sanitized);
+        $this->assertStringContainsString('[vcv_widgets key=&quot;x&quot;]', $sanitized);
     }
 }

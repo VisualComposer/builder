@@ -249,7 +249,9 @@ class UserCapabilities implements Helper
     /**
      * Sanitize post content that was not written by a trusted user before the editor imports it:
      * HTML goes through wp_kses_post, then reserved editor attributes (data-vcvs-*, which the editor
-     * decodes and parses again) and unsafe URL schemes are removed. Comments (block markers) are kept.
+     * decodes and parses again) and unsafe URL schemes are removed. Only block markers and the
+     * more, nextpage and noteaser comments are kept. Quotes in text are encoded, except inside shortcodes,
+     * so they still work after the editor saves the content.
      *
      * @param string $content
      *
@@ -260,8 +262,84 @@ class UserCapabilities implements Helper
         if (!is_string($content) || $content === '') {
             return '';
         }
+        $content = preg_replace_callback(
+            '/<!--.*?(-->|$)/s',
+            function ($matches) {
+                return $this->sanitizePostContentComment($matches[0]);
+            },
+            wp_kses_post($content)
+        );
+        $parts = preg_split('/(<[^>]*>)/', (string)$content, -1, PREG_SPLIT_DELIM_CAPTURE);
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 0) {
+                $parts[ $index ] = $this->writePostContentText($part);
+            } elseif (preg_match('/^<\/?[a-zA-Z]/', $part)) {
+                $parts[ $index ] = $this->escapeTagAttributes($part, true);
+            } elseif (strpos($part, '<!--') !== 0) {
+                // Other markup (<!...>, <?...>) is a comment to the browser, and only checked comments are kept.
+                $parts[ $index ] = '';
+            }
+        }
 
-        return $this->writeHtml(wp_kses_post($content), true);
+        return implode('', $parts);
+    }
+
+    /**
+     * Keep a comment of untrusted post content only when it is a block marker as the block editor writes it
+     * (it writes < and > in attributes as \u003c and \u003e) or the more, nextpage or noteaser tag.
+     * The editor turns comments that start with [vcvSourceHtml] into HTML, these never match.
+     *
+     * @param string $comment
+     *
+     * @return string
+     */
+    protected function sanitizePostContentComment($comment)
+    {
+        if (preg_match('/^<!--\s+\/?wp:vcv-gutenberg-blocks\/dynamic-field-block\s/', $comment)) {
+            return $this->sanitizeDynamicFieldComment($comment);
+        }
+        $blockMarker = '\s+\/?wp:[a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?\s+(?:\{[^<>]*\}\s+)?\/?';
+        $wpTag = 'more(?:\s(?:[^<>\[\]-]|-(?!-))*)?|nextpage|noteaser';
+        if (preg_match('/^<!--(?:' . $blockMarker . '|' . $wpTag . ')-->$/', $comment)) {
+            return $comment;
+        }
+
+        return '';
+    }
+
+    /**
+     * Write a text part of untrusted post content: quotes as entities show the same. Shortcodes of other plugins
+     * and WordPress keep their quotes, so they still work when the editor saves the content.
+     *
+     * @param string $text
+     *
+     * @return string
+     */
+    protected function writePostContentText($text)
+    {
+        global $shortcode_tags;
+        $quotes = ['"' => '&quot;', "'" => '&#039;', '`' => '&#096;', '<' => '&lt;'];
+        $tagNames = [];
+        if (!empty($shortcode_tags) && is_array($shortcode_tags)) {
+            // The plugin's own shortcodes are never written with quotes from untrusted content.
+            $tagNames = preg_grep('/^vcv/i', array_keys($shortcode_tags), PREG_GREP_INVERT);
+        }
+        if (empty($tagNames) || strpos($text, '[') === false) {
+            return strtr($text, $quotes);
+        }
+        $written = preg_replace_callback(
+            '/' . get_shortcode_regex($tagNames) . '|["\'`<]/s',
+            function ($matches) use ($quotes) {
+                if (isset($quotes[ $matches[0] ])) {
+                    return $quotes[ $matches[0] ];
+                }
+
+                return str_replace('<', '&lt;', $matches[0]);
+            },
+            $text
+        );
+
+        return is_string($written) ? $written : strtr($text, $quotes);
     }
 
     /**
