@@ -422,11 +422,10 @@ const API = {
         if (isProcessAdditionalActions) {
           const dataManager = getService('dataManager')
           let actionNumber = Object.keys(parseResponse.additionalActionList).length
-          for (const [id, path] of Object.entries(parseResponse.additionalActionList)) {
+          for (const id of Object.keys(parseResponse.additionalActionList)) {
             dataProcessor.appAdminServerRequest({
               'vcv-action': 'hub:update:attachment:meta:adminNonce',
               'vcv-attachment-id': id,
-              'vcv-attachment-path': path,
               'vcv-nonce': dataManager.get('nonce')
             }).then(() => {
               actionNumber--

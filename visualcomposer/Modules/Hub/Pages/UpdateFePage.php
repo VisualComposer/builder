@@ -51,6 +51,10 @@ class UpdateFePage extends Container implements Module
         if ($updateHelper->isBundleUpdateRequired()) {
             $requiredActions = $updateHelper->getRequiredActions();
             if (!empty($requiredActions['actions']) || !empty($requiredActions['posts'])) {
+                if (!$updateHelper->canRunRequiredActions($requiredActions)) {
+                    // The editor never opens with a half-finished update: an administrator has to run it.
+                    vcvdie(vcview('editor/frontend/fe-update-notice', ['notice' => $updateHelper->getUpdateNotice()]));
+                }
                 $content = implode('', vcfilter('vcv:update:extraOutput', []));
                 vcvdie(
                     vcview('editor/frontend/fe-update-wrapper', ['content' => $content, 'sourceId' => get_the_ID()])
