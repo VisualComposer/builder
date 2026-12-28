@@ -129,16 +129,24 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
 
     /**
      * @param array $templateParts Parts by theme//slug: ['area' => string, 'content' => string].
+     * @param array $syncedPatterns Content of shown synced patterns by id.
      *
-     * @return \Closure Checks the given content with the template parts above.
+     * @return \Closure Checks the given content with the template parts and patterns above.
      */
-    protected function hasFooterWithTemplateParts(array $templateParts)
+    protected function hasFooterWithTemplateParts(array $templateParts, array $syncedPatterns = [])
     {
         $controller = $this->getMockBuilder(\VisualComposer\Modules\Vendors\Plugins\WooCommerceController::class)
             ->disableOriginalConstructor()
-            ->onlyMethods(['getTemplatePart'])
+            ->onlyMethods(['getTemplatePart', 'getSyncedPatternContent'])
             ->getMock();
         $calls = new ArrayObject();
+        $controller->method('getSyncedPatternContent')->willReturnCallback(
+            function ($id) use ($syncedPatterns, $calls) {
+                $calls[] = $id;
+
+                return isset($syncedPatterns[ $id ]) ? $syncedPatterns[ $id ] : '';
+            }
+        );
         $controller->method('getTemplatePart')->willReturnCallback(
             function ($slug, $theme) use ($templateParts, $calls) {
                 $key = $theme . '//' . $slug;
@@ -221,6 +229,74 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
 
         $content = '<!-- wp:template-part {"slug":"general"} /-->';
         $result = $this->call('addFooterTemplatePart', [[$this->template($content)], 'page-checkout']);
+        $this->assertSame(1, $this->countFooterParts($result[0]->content));
+    }
+
+    public function testFooterInsideSyncedPatternIsFound()
+    {
+        $theme = get_stylesheet();
+        $footerGroup = '<!-- wp:group {"tagName":"footer"} --><footer class="wp-block-group"></footer><!-- /wp:group -->';
+        $has = $this->hasFooterWithTemplateParts(
+            [
+                $theme . '//uses-pattern' => ['area' => 'uncategorized', 'content' => '<!-- wp:block {"ref":11} /-->'],
+                $theme . '//uses-loop' => ['area' => 'uncategorized', 'content' => '<!-- wp:block {"ref":14} /-->'],
+            ],
+            [
+                11 => $footerGroup,
+                12 => '<p>No footer</p>',
+                13 => '<!-- wp:block {"ref":13} /-->',
+                14 => '<!-- wp:template-part {"slug":"uses-loop"} /-->',
+                15 => '<!-- wp:group --><div class="wp-block-group"><!-- wp:block {"ref":11} /--></div><!-- /wp:group -->',
+            ]
+        );
+
+        $this->assertTrue($has('<!-- wp:block {"ref":11} /-->'));
+        $this->assertTrue($has('<!-- wp:block {"ref":"11"} /-->'));
+        $this->assertTrue($has('<!-- wp:block {"ref":15} /-->'));
+        $this->assertTrue($has('<!-- wp:template-part {"slug":"uses-pattern"} /-->'));
+        $this->assertFalse($has('<!-- wp:block {"ref":12} /-->'));
+        // Missing or hidden patterns and other ref values are ignored.
+        $this->assertFalse($has('<!-- wp:block {"ref":99} /-->'));
+        $this->assertFalse($has('<!-- wp:block {"ref":"x"} /-->'));
+        $this->assertFalse($has('<!-- wp:block /-->'));
+        // A ref on another block isn't a synced pattern.
+        $this->assertFalse($has('<!-- wp:paragraph {"ref":11} /-->'));
+        // Patterns and parts that use themselves or each other end without a footer.
+        $this->assertFalse($has('<!-- wp:block {"ref":13} /-->'));
+        $this->assertFalse($has('<!-- wp:block {"ref":14} /-->'));
+        $this->assertFalse($has('<!-- wp:template-part {"slug":"uses-loop"} /-->'));
+    }
+
+    public function testOnlyShownSyncedPatternsAreRead()
+    {
+        $content = '<!-- wp:group {"tagName":"footer"} --><footer class="wp-block-group"></footer><!-- /wp:group -->';
+        $published = $this->factory->post->create(
+            ['post_type' => 'wp_block', 'post_status' => 'publish', 'post_content' => $content]
+        );
+        $draft = $this->factory->post->create(
+            ['post_type' => 'wp_block', 'post_status' => 'draft', 'post_content' => $content]
+        );
+        $protected = $this->factory->post->create(
+            ['post_type' => 'wp_block', 'post_status' => 'publish', 'post_content' => $content, 'post_password' => 'x']
+        );
+        $post = $this->factory->post->create(['post_type' => 'post', 'post_content' => $content]);
+        $missing = $this->factory->post->create(['post_type' => 'wp_block', 'post_content' => $content]);
+        wp_delete_post($missing, true);
+
+        $this->assertSame(
+            get_post($published)->post_content,
+            $this->call('getSyncedPatternContent', [$published])
+        );
+        $this->assertStringContainsString('wp:group', get_post($published)->post_content);
+        foreach ([$draft, $protected, $post, $missing, 0] as $id) {
+            $this->assertSame('', $this->call('getSyncedPatternContent', [$id]), (string)$id);
+        }
+
+        $template = $this->template('<!-- wp:block {"ref":' . $published . '} /-->');
+        $result = $this->call('addFooterTemplatePart', [[$template], 'page-checkout']);
+        $this->assertSame(0, $this->countFooterParts($result[0]->content));
+        $template = $this->template('<!-- wp:block {"ref":' . $draft . '} /-->');
+        $result = $this->call('addFooterTemplatePart', [[$template], 'page-checkout']);
         $this->assertSame(1, $this->countFooterParts($result[0]->content));
     }
 

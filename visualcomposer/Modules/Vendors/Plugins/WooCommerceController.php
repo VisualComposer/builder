@@ -24,7 +24,7 @@ class WooCommerceController extends Container implements Module
     use WpFiltersActions;
 
     /**
-     * Template parts already loaded in this request, by theme//slug.
+     * Template parts (by theme//slug) and synced patterns (by wp_block:id) already loaded in this request.
      *
      * @var array
      */
@@ -398,10 +398,10 @@ class WooCommerceController extends Container implements Module
     /**
      * Check if the blocks have a footer the Theme Builder footer replaces: any block with
      * the footer HTML element or area, or a template part whose slug is a footer-area part.
-     * Blocks inside the template parts the blocks use are checked too.
+     * Blocks inside the template parts and synced patterns the blocks use are checked too.
      *
      * @param array $blocks
-     * @param array $visited Template parts already checked, by theme//slug.
+     * @param array $visited Template parts and synced patterns being checked, by theme//slug or wp_block:id.
      * @param int $depth
      *
      * @return bool
@@ -416,16 +416,18 @@ class WooCommerceController extends Container implements Module
                 continue;
             }
             $attrs = isset($block['attrs']) && is_array($block['attrs']) ? $block['attrs'] : [];
+            $blockName = isset($block['blockName']) ? $block['blockName'] : '';
             $templatePart = false;
-            if (
-                isset($block['blockName'])
-                && $block['blockName'] === 'core/template-part'
-                && !empty($attrs['slug'])
-                && is_string($attrs['slug'])
-            ) {
+            $usedKey = '';
+            $usedContent = '';
+            if ($blockName === 'core/template-part' && !empty($attrs['slug']) && is_string($attrs['slug'])) {
                 $theme = !empty($attrs['theme']) && is_string($attrs['theme']) ? $attrs['theme'] : get_stylesheet();
-                $templatePartKey = $theme . '//' . $attrs['slug'];
+                $usedKey = $theme . '//' . $attrs['slug'];
                 $templatePart = $this->getTemplatePart($attrs['slug'], $theme);
+                $usedContent = $templatePart ? $templatePart['content'] : '';
+            } elseif ($blockName === 'core/block' && !empty($attrs['ref']) && is_numeric($attrs['ref'])) {
+                $usedKey = 'wp_block:' . (int)$attrs['ref'];
+                $usedContent = $this->getSyncedPatternContent((int)$attrs['ref']);
             }
             if (!empty($attrs['tagName'])) {
                 $area = $attrs['tagName'];
@@ -438,12 +440,11 @@ class WooCommerceController extends Container implements Module
                 return true;
             }
             if (
-                $templatePart
-                && $templatePart['content'] !== ''
-                && !isset($visited[ $templatePartKey ])
+                $usedContent !== ''
+                && !isset($visited[ $usedKey ])
                 && $this->hasFooterTemplatePart(
-                    parse_blocks($templatePart['content']),
-                    $visited + [$templatePartKey => true],
+                    parse_blocks($usedContent),
+                    $visited + [$usedKey => true],
                     $depth + 1
                 )
             ) {
@@ -458,6 +459,38 @@ class WooCommerceController extends Container implements Module
         }
 
         return false;
+    }
+
+    /**
+     * Get the content of a synced pattern, as WordPress renders it: only a published one without a password.
+     *
+     * @param int $id
+     *
+     * @return string Empty when the pattern isn't shown.
+     */
+    protected function getSyncedPatternContent($id)
+    {
+        $key = 'wp_block:' . $id;
+        if (!array_key_exists($key, $this->templateParts)) {
+            $this->templateParts[ $key ] = '';
+            $post = $id > 0 ? get_post($id) : null;
+            if (
+                $post
+                // @codingStandardsIgnoreLine
+                && $post->post_type === 'wp_block'
+                // @codingStandardsIgnoreLine
+                && $post->post_status === 'publish'
+                // @codingStandardsIgnoreLine
+                && empty($post->post_password)
+                // @codingStandardsIgnoreLine
+                && is_string($post->post_content)
+            ) {
+                // @codingStandardsIgnoreLine
+                $this->templateParts[ $key ] = $post->post_content;
+            }
+        }
+
+        return $this->templateParts[ $key ];
     }
 
     /**
