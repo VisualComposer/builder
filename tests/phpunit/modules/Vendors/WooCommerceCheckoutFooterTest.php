@@ -89,6 +89,9 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
 
     public function testThemeFooterPartWithAnotherSlugIsFound()
     {
+        if (!function_exists('get_block_template') || !taxonomy_exists('wp_template_part_area')) {
+            $this->markTestSkipped('Block template parts need WordPress 5.9 or newer.');
+        }
         $partId = $this->factory->post->create(
             ['post_type' => 'wp_template_part', 'post_name' => 'site-bottom', 'post_status' => 'publish']
         );
