@@ -74,7 +74,50 @@ describe('Test utilsService', () => {
       expect(result).not.toContain('class="inner"')
 
       // The text content doesn't turn the comment into markup either.
-      expect(utils.getTextContent(`<p>a</p>${comment}`)).toBe('a')
+      expect(utils.getTextContent('<p>a</p><!--[vcvSourceHtml]<b>x</b>[/vcvSourceHtml]-->')).toBe('a')
+    })
+    test('Utils Service normalizeLayoutHtml saves helper children only as the helper data-vcvs-html', () => {
+      const marker = '<span class="vcvhelper" data-vcvs-html="&lt;b class=&quot;marker&quot;&gt;m&lt;/b&gt;"></span>'
+      const helper = (tag, sourceHtml, children) => {
+        const node = document.createElement(tag)
+        node.className = 'vcvhelper'
+        node.setAttribute('data-vcvs-html', sourceHtml)
+        // Set like server output in the editor: parsed with the helper as context.
+        node.innerHTML = children
+        return node
+      }
+      const layout = (...path) => {
+        const root = document.createElement('div')
+        let parent = root
+        path.forEach((node) => {
+          parent.appendChild(node)
+          parent = node
+        })
+        return root
+      }
+      const link = document.createElement('a')
+      link.setAttribute('href', '#')
+      const cases = [
+        [layout(link, helper('span', '[sc]', `<a href="#">x</a>${marker}`)), '<a href="#">[sc]</a>'],
+        [layout(document.createElement('p'), helper('span', '[sc]', `<div>block</div>${marker}`)), '<p>[sc]</p>'],
+        [layout(document.createElement('ul'), document.createElement('li'), helper('div', '[sc]', `<li>x</li>${marker}`)), '<ul><li>[sc]</li></ul>'],
+        [layout(document.createElement('div'), document.createElement('button'), helper('div', '[sc]', `<button>x</button>${marker}`)), '<div><button>[sc]</button></div>']
+      ]
+      cases.forEach(([root, expected]) => {
+        const result = utils.normalizeLayoutHtml(root)
+        expect(result).toBe(expected)
+        expect(result).not.toContain('marker')
+      })
+
+      // Nestings that parse the same keep the same output.
+      const row = document.createElement('div')
+      row.className = 'row'
+      const token = ` ${utils.helperTokenAttribute}="${utils.getHelperToken()}"`
+      const textHelper = `<div class="vcvhelper"${token} data-vcvs-html="&lt;i&gt;t&lt;/i&gt;"></div>`
+      const same = layout(row, helper('div', `<p>a</p>${textHelper}`, `<p>a</p>${textHelper}<div class="vcvhelper" data-vcvs-html="&lt;u&gt;n&lt;/u&gt;"></div>`))
+      expect(utils.normalizeLayoutHtml(same)).toBe(utils.normalizeHtml(same.innerHTML))
+      expect(utils.normalizeLayoutHtml(same)).toBe('<div class="row"><p>a</p><i>t</i></div>')
+      expect(utils.normalizeLayoutHtml(null)).toBe('')
     })
     test('Utils Service escapeHtmlAttribute', () => {
       expect(utils.escapeHtmlAttribute('a"b\'c<d>e&f`g')).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f&#96;g')

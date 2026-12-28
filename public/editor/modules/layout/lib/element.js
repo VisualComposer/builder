@@ -31,7 +31,7 @@ export default class Element extends React.Component {
 
     if (this.elementComponentRef.current) {
       const domNode = ReactDOM.findDOMNode(this.elementComponentRef.current) // eslint-disable-line
-      const htmlString = domNode ? utils.normalizeHtml(domNode.parentElement.innerHTML) : ''
+      const htmlString = domNode ? utils.normalizeLayoutHtml(domNode.parentElement) : ''
       elementsStorage.trigger('addHtmlString', this.props.id, htmlString)
     }
     elementsStorage.state('elementComponentTransformation').onChange(this.elementComponentTransformation)
@@ -50,7 +50,7 @@ export default class Element extends React.Component {
   componentDidUpdate () {
     if (this.elementComponentRef.current) {
       const domNode = ReactDOM.findDOMNode(this.elementComponentRef.current) // eslint-disable-line
-      const htmlString = domNode ? utils.normalizeHtml(domNode.parentElement.innerHTML) : ''
+      const htmlString = domNode ? utils.normalizeLayoutHtml(domNode.parentElement) : ''
       elementsStorage.trigger('addHtmlString', this.props.id, htmlString)
     }
   }

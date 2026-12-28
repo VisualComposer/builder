@@ -238,6 +238,20 @@ const API = {
       }
     })
   },
+  // Saved markup of a layout node. The markup is made from a copy in an inert document whose helpers have no
+  // children: only a helper's data-vcvs-html is saved, so its children (editor previews, server output) are not
+  // serialized and parsed again outside the helper.
+  normalizeLayoutHtml (node:Element|null|undefined):string {
+    if (!node) {
+      return ''
+    }
+    const inertDocument = document.implementation.createHTMLDocument('')
+    const copy = inertDocument.importNode(node, true) as Element
+    copy.querySelectorAll('vcvhelper, .vcvhelper').forEach((helper) => {
+      helper.textContent = ''
+    })
+    return API.normalizeHtml(copy.innerHTML)
+  },
   normalizeHtml (data:string) {
     // .replace(/&quot;/g, "'")
     const range = document.createRange()
