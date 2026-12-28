@@ -142,6 +142,15 @@ import './slickCustom.less';
       _.windowTimer = null;
 
       dataSettings = $(element).data('slick') || {};
+      // Markup can only change plain switches and numbers: text, object and array options
+      // (arrows, dots, asNavFor, responsive) reach jQuery and may be parsed as HTML.
+      dataSettings = $.isPlainObject(dataSettings) ? Object.keys(dataSettings).reduce(function (safeSettings, key) {
+        var value = dataSettings[key];
+        if (typeof value === 'boolean' || (typeof value === 'number' && isFinite(value))) {
+          safeSettings[key] = value;
+        }
+        return safeSettings;
+      }, {}) : {};
 
       _.options = $.extend({}, _.defaults, settings, dataSettings);
 

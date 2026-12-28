@@ -21,6 +21,8 @@
       swipeToSlide: slider[0].dataset.slickDisableSwipe !== 'on',
       touchMove: slider[0].dataset.slickDisableSwipe !== 'on'
     }
+    // Settings come only from the options above.
+    slider.removeAttr('data-slick').removeData('slick')
     if (slider.hasClass('slick-initialized')) {
       slider.vcSlick && slider.vcSlick('unslick')
     }

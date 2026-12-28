@@ -247,6 +247,24 @@ class UserCapabilities implements Helper
     }
 
     /**
+     * Sanitize post content that was not written by a trusted user before the editor imports it:
+     * HTML goes through wp_kses_post, then reserved editor attributes (data-vcvs-*, which the editor
+     * decodes and parses again) and unsafe URL schemes are removed. Comments (block markers) are kept.
+     *
+     * @param string $content
+     *
+     * @return string
+     */
+    public function sanitizeUntrustedPostContent($content)
+    {
+        if (!is_string($content) || $content === '') {
+            return '';
+        }
+
+        return $this->writeHtml(wp_kses_post($content), true);
+    }
+
+    /**
      * Sanitize editor elements (or any part of editor data) that were not saved by a trusted user:
      * Raw JS code is removed, HTML goes through wp_kses_post, script URLs, style expressions
      * and attribute break-outs are removed.
