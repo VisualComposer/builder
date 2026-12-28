@@ -119,6 +119,24 @@ describe('Test utilsService', () => {
       expect(utils.normalizeLayoutHtml(same)).toBe('<div class="row"><p>a</p><i>t</i></div>')
       expect(utils.normalizeLayoutHtml(null)).toBe('')
     })
+    test('Utils Service normalizeHtml gives no code shortcode from sanitized post content', () => {
+      const codeShortcode = /\[\s*\/?\s*(vcv_[a-z0-9_]+|vcvSingleImage)(?![\w-])/i
+      const token = ` ${utils.helperTokenAttribute}="${utils.getHelperToken()}"`
+      const textBlock = (html) => `<div class="vce-text-block"><div class="vcvhelper"${token} data-vcvs-html="${utils.escapeHtmlAttribute(html)}"></div></div>`
+      // Server output of UserCapabilities::sanitizeUntrustedPostContent (see UntrustedPostContentTest).
+      const sanitized = [
+        '<p>[vcv_<b>]</b>widgets]</p>',
+        '<p>[vc<b class="x">]</b>v_widgets]</p>',
+        '<p>[</p><table><tr><td>c</td></tr></table>',
+        '[<table><tr><td>c</td></tr></table>'
+      ]
+      sanitized.forEach((html) => {
+        expect(utils.normalizeHtml(textBlock(html))).not.toMatch(codeShortcode)
+      })
+      // Without the sanitizing, a helper with content or text in a table joins the text around it.
+      expect(utils.normalizeHtml(textBlock('<p>[<span class="vcvhelper">x</span>vcv_widgets]</p>'))).toMatch(codeShortcode)
+      expect(utils.normalizeHtml(textBlock('[<table><tr><td>c</td></tr>vcv_widgets]</table>'))).toMatch(codeShortcode)
+    })
     test('Utils Service escapeHtmlAttribute', () => {
       expect(utils.escapeHtmlAttribute('a"b\'c<d>e&f`g')).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f&#96;g')
       expect(utils.escapeHtmlAttribute(0)).toBe('0')

@@ -271,11 +271,15 @@ class UserCapabilities implements Helper
             wp_kses_post($this->removeCodeShortcodes($content))
         );
         $parts = preg_split('/(<[^>]*>)/', (string)$content, -1, PREG_SPLIT_DELIM_CAPTURE);
+        $tableStack = [];
         foreach ($parts as $index => $part) {
             if ($index % 2 === 0) {
-                $parts[ $index ] = $this->writePostContentText($part);
-            } elseif (preg_match('/^<\/?[a-zA-Z]/', $part)) {
-                $parts[ $index ] = $this->escapeTagAttributes($part, true);
+                // Text in a table outside its cells is moved before the table by the browser.
+                $isMoved = $this->isInTableContext($tableStack) && trim($part, " \t\n\f\r") !== '';
+                $parts[ $index ] = $isMoved ? '' : $this->writePostContentText($part);
+            } elseif (preg_match('/^<(\/?)([a-zA-Z][^\s\/>]*)/', $part, $tag)) {
+                $isKept = $this->trackTableContext($tableStack, strtolower($tag[2]), $tag[1] === '/');
+                $parts[ $index ] = $isKept ? $this->removeHelperClass($this->escapeTagAttributes($part, true)) : '';
             } else {
                 // Comments are checked again on the final parts. Other markup (<!...>, <?...>) is a comment
                 // to the browser and is removed.
@@ -284,13 +288,107 @@ class UserCapabilities implements Helper
         }
         $content = implode('', $parts);
         // Checked on the result, also with tags and comments left out: the editor can remove a tag between
-        // two parts of the text.
-        $text = preg_replace('/<[^>]*>/', '', $content);
-        if ($this->hasCodeShortcode($content) || $this->hasCodeShortcode((string)$text)) {
+        // two parts of the text. The text must not contain the name of such a shortcode at all.
+        $text = (string)preg_replace('/<[^>]*>/', '', $content);
+        $hasCodeShortcodeName = preg_match('/vcv_[a-z0-9_]|vcvSingleImage/i', $this->decodeCharacterReferences($text));
+        if ($hasCodeShortcodeName || $this->hasCodeShortcode($content) || $this->hasCodeShortcode($text)) {
             return '';
         }
 
         return $content;
+    }
+
+    /**
+     * @param array $stack Open table elements.
+     *
+     * @return bool
+     */
+    protected function isInTableContext(array $stack)
+    {
+        return !empty($stack) && in_array(end($stack), ['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup'], true);
+    }
+
+    /**
+     * Follow the open table elements of untrusted post content, like the browser does.
+     *
+     * @param array $stack Open table elements.
+     * @param string $name Lower case tag name.
+     * @param bool $isEnd
+     *
+     * @return bool False for a tag that the browser moves out of the table or ignores.
+     */
+    protected function trackTableContext(array &$stack, $name, $isEnd)
+    {
+        $tableElements = ['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup', 'td', 'th', 'caption'];
+        $isInTable = $this->isInTableContext($stack);
+        if ($isEnd) {
+            $position = array_search($name, array_reverse($stack, true), true);
+            if (in_array($name, $tableElements, true) && $position !== false) {
+                array_splice($stack, $position);
+
+                return true;
+            }
+
+            return !$isInTable;
+        }
+        $parents = [
+            'tbody' => ['table'],
+            'thead' => ['table'],
+            'tfoot' => ['table'],
+            'caption' => ['table'],
+            'colgroup' => ['table'],
+            'tr' => ['table', 'tbody', 'thead', 'tfoot'],
+            'td' => ['table', 'tbody', 'thead', 'tfoot', 'tr'],
+            'th' => ['table', 'tbody', 'thead', 'tfoot', 'tr'],
+        ];
+        if ($name === 'table') {
+            $stack[] = $name;
+        } elseif ($name === 'col') {
+            return in_array('table', $stack, true);
+        } elseif (isset($parents[ $name ])) {
+            if (!in_array('table', $stack, true)) {
+                return false;
+            }
+            // Open cells and rows are closed by the browser.
+            while (!in_array(end($stack), $parents[ $name ], true)) {
+                array_pop($stack);
+            }
+            $stack[] = $name;
+        } else {
+            return !$isInTable;
+        }
+
+        return true;
+    }
+
+    /**
+     * Remove the editor helper class from a tag written by escapeTagAttributes(): the editor removes
+     * helpers with their content when it saves the page.
+     *
+     * @param string $tag
+     *
+     * @return string
+     */
+    protected function removeHelperClass($tag)
+    {
+        return (string)preg_replace_callback(
+            '/ class="([^"]*)"/',
+            function ($matches) {
+                $classes = preg_split('/[ \t\n\f\r]+/', $this->decodeCharacterReferences($matches[1]), -1, PREG_SPLIT_NO_EMPTY);
+                $kept = array_filter(
+                    $classes,
+                    function ($class) {
+                        return strcasecmp($class, 'vcvhelper') !== 0;
+                    }
+                );
+                if (count($kept) === count($classes)) {
+                    return $matches[0];
+                }
+
+                return $kept ? ' class="' . str_replace('=', '&#61;', esc_attr(implode(' ', $kept))) . '"' : '';
+            },
+            $tag
+        );
     }
 
     /**
@@ -483,6 +581,19 @@ class UserCapabilities implements Helper
         if (!is_string($value)) {
             return false;
         }
+
+        return (bool)preg_match(self::CODE_SHORTCODES, $this->decodeCharacterReferences($value));
+    }
+
+    /**
+     * Decode character references like a browser does, also repeated ones.
+     *
+     * @param string $value
+     *
+     * @return string
+     */
+    protected function decodeCharacterReferences($value)
+    {
         $decoded = $value;
         for ($i = 0; $i < 3; $i++) {
             // Browsers also decode numeric references without the closing semicolon.
@@ -502,7 +613,7 @@ class UserCapabilities implements Helper
             $decoded = html_entity_decode($decoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
 
-        return (bool)preg_match(self::CODE_SHORTCODES, $decoded);
+        return $decoded;
     }
 
     /**

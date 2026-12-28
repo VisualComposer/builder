@@ -263,4 +263,51 @@ class UntrustedPostContentTest extends WP_UnitTestCase
             $helper->sanitizeUntrustedPostContent($content)
         );
     }
+
+    public function testSanitizeUntrustedPostContentRemovesTheHelperClass()
+    {
+        $helper = vchelper('AccessUserCapabilities');
+
+        // The editor removes helpers with their content, which would join the text around them.
+        $this->assertSame('', $helper->sanitizeUntrustedPostContent('<p>[<span class="vcvhelper">x</span>vcv_widgets key="k"]</p>'));
+        $this->assertSame(
+            '<p>[vcv_<b>]</b>widgets]</p>',
+            $helper->sanitizeUntrustedPostContent('<p>[vcv_<b class="vcvhelper">]</b>widgets]</p>')
+        );
+        $this->assertSame(
+            '<p>[vc<b class="x">]</b>v_widgets]</p>',
+            $helper->sanitizeUntrustedPostContent('<p>[vc<b class="VcvHelper x">]</b>v_widgets]</p>')
+        );
+        $this->assertSame(
+            '<p><b>t</b></p>',
+            $helper->sanitizeUntrustedPostContent('<p><b class="vcv&#104;elper">t</b></p>')
+        );
+        // Other classes are kept as they are.
+        $this->assertSame(
+            '<p class="a vcvhelper-x">t</p>',
+            $helper->sanitizeUntrustedPostContent('<p class="a vcvhelper-x">t</p>')
+        );
+    }
+
+    public function testSanitizeUntrustedPostContentRemovesTextThatTheBrowserMovesOutOfTables()
+    {
+        $helper = vchelper('AccessUserCapabilities');
+
+        $this->assertSame(
+            '<p>[</p><table><tr><td>c</td></tr></table>',
+            $helper->sanitizeUntrustedPostContent('<p>[</p><table><tr><td>c</td></tr>vcv_widgets]</table>')
+        );
+        $this->assertSame(
+            '[<table><tr><td>c</td></tr></table>',
+            $helper->sanitizeUntrustedPostContent('[<table><tr><td>c</td></tr>vc<b>v_w</b>idgets]</table>')
+        );
+        $this->assertSame(
+            '<table><tr><td>c</td></tr></table>',
+            $helper->sanitizeUntrustedPostContent('<table><tr><b>x</b><td>c</td></tr></table>')
+        );
+        // Cells, captions, nested tables and whitespace stay.
+        $table = "<table><caption>Cap</caption>\n<tbody><tr><td>a<table><tr><td>b</td></tr></table>c</td>"
+            . "<th>d</th></tr></tbody></table><p>after</p>";
+        $this->assertSame($table, $helper->sanitizeUntrustedPostContent($table));
+    }
 }
