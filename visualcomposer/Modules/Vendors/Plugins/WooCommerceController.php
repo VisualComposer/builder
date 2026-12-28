@@ -296,26 +296,49 @@ class WooCommerceController extends Container implements Module
 
     /**
      * Get the Visual Composer footer id used on the checkout page.
-     * Returns 0 when the Theme Builder footer won't replace the theme footer.
+     * Returns 0 when no Theme Builder footer will be shown in place of the theme footer.
      *
      * @return int
      */
     protected function getCheckoutFooterId()
     {
-        $sourceId = get_the_ID();
+        if (!post_type_exists('vcv_footers')) {
+            return 0;
+        }
+
+        $previewHelper = vchelper('Preview');
+        $sourceId = (int)get_the_ID();
         if (
-            !post_type_exists('vcv_footers')
-            || get_post_meta($sourceId, '_' . VCV_PREFIX . 'page-template', true) === 'theme:standard'
+            $sourceId
+            && get_post_meta(
+                $previewHelper->updateSourceIdWithPreviewId($sourceId),
+                '_' . VCV_PREFIX . 'page-template',
+                true
+            ) === 'theme:standard'
         ) {
             return 0;
         }
 
-        $footerId = get_post_meta($sourceId, '_' . VCV_PREFIX . 'FooterTemplateId', true);
+        $footerId = '';
+        if ($sourceId) {
+            $footerId = get_post_meta(
+                $previewHelper->updateSourceIdWithAutosaveId($sourceId),
+                '_' . VCV_PREFIX . 'FooterTemplateId',
+                true
+            );
+        }
+
         if (empty($footerId) || $footerId === 'default') {
             $footerId = vchelper('Assets')->getTemplatePartId('footer');
         }
 
-        return (int)$footerId;
+        $footerId = (int)$footerId;
+        // Only a published footer is shown.
+        if (!$footerId || get_post_status($footerId) !== 'publish') {
+            return 0;
+        }
+
+        return $footerId;
     }
 
     /**

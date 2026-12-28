@@ -2,6 +2,31 @@
 
 class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
 {
+    protected $registeredFooterPostType = false;
+
+    public function setUp(): void
+    {
+        parent::setUp();
+        if (!post_type_exists('vcv_footers')) {
+            register_post_type('vcv_footers', ['public' => false]);
+            $this->registeredFooterPostType = true;
+        }
+    }
+
+    public function tearDown(): void
+    {
+        $optionsHelper = vchelper('Options');
+        $optionsHelper->delete('headerFooterSettings');
+        $optionsHelper->delete('headerFooterSettingsAllFooter');
+        if ($this->registeredFooterPostType) {
+            unregister_post_type('vcv_footers');
+            $this->registeredFooterPostType = false;
+        }
+        unset($GLOBALS['post']);
+        vchelper('Request')->setData([]);
+        parent::tearDown();
+    }
+
     protected function call($method, array $args)
     {
         $reflection = new ReflectionMethod(
@@ -81,5 +106,108 @@ class WooCommerceCheckoutFooterTest extends WP_UnitTestCase
         $result = $this->call('addCheckoutFooterTemplatePart', [$templates, [], 'wp_template_part']);
         $this->assertSame($templates, $result);
         $this->assertSame('x', $this->call('addCheckoutFooterTemplatePart', ['x', [], 'wp_template']));
+    }
+
+    protected function footer($status = 'publish')
+    {
+        return $this->factory->post->create(['post_type' => 'vcv_footers', 'post_status' => $status]);
+    }
+
+    protected function checkoutPage($meta = [])
+    {
+        $pageId = $this->factory->post->create(['post_type' => 'page']);
+        foreach ($meta as $key => $value) {
+            update_post_meta($pageId, '_' . VCV_PREFIX . $key, $value);
+        }
+        $GLOBALS['post'] = get_post($pageId);
+
+        return $pageId;
+    }
+
+    protected function setAllSiteFooter($footerId)
+    {
+        vchelper('Options')->set('headerFooterSettings', 'allSite')->set('headerFooterSettingsAllFooter', $footerId);
+    }
+
+    public function testFooterFromAllSiteSetting()
+    {
+        $footerId = $this->footer();
+        $this->setAllSiteFooter($footerId);
+        $this->checkoutPage();
+
+        $this->assertSame($footerId, $this->call('getCheckoutFooterId', []));
+    }
+
+    public function testFooterOfThePage()
+    {
+        $this->setAllSiteFooter($this->footer());
+        $pageFooterId = $this->footer();
+        $this->checkoutPage(['FooterTemplateId' => (string)$pageFooterId]);
+
+        $this->assertSame($pageFooterId, $this->call('getCheckoutFooterId', []));
+    }
+
+    public function testDefaultFooterOfThePageUsesTheSiteFooter()
+    {
+        $footerId = $this->footer();
+        $this->setAllSiteFooter($footerId);
+        $this->checkoutPage(['HeaderTemplateId' => 'default', 'FooterTemplateId' => 'default']);
+
+        $this->assertSame($footerId, $this->call('getCheckoutFooterId', []));
+    }
+
+    public function testNoFooterWhenItIsNotPublished()
+    {
+        $this->checkoutPage();
+        foreach (['draft', 'trash', 'private'] as $status) {
+            $this->setAllSiteFooter($this->footer($status));
+            $this->assertSame(0, $this->call('getCheckoutFooterId', []), $status);
+        }
+
+        $footerId = $this->footer();
+        wp_delete_post($footerId, true);
+        $this->setAllSiteFooter($footerId);
+        $this->assertSame(0, $this->call('getCheckoutFooterId', []));
+    }
+
+    public function testNoFooterWhenThePageDoesntUseIt()
+    {
+        $this->setAllSiteFooter($this->footer());
+
+        $this->checkoutPage(['page-template' => 'theme:standard']);
+        $this->assertSame(0, $this->call('getCheckoutFooterId', []));
+
+        $this->checkoutPage(['FooterTemplateId' => 'none']);
+        $this->assertSame(0, $this->call('getCheckoutFooterId', []));
+    }
+
+    public function testNoFooterWhenNoneIsSelected()
+    {
+        $this->checkoutPage();
+        $this->assertSame(0, $this->call('getCheckoutFooterId', []));
+
+        $this->setAllSiteFooter('');
+        $this->assertSame(0, $this->call('getCheckoutFooterId', []));
+    }
+
+    public function testNoFooterWithoutThemeBuilder()
+    {
+        if (!$this->registeredFooterPostType) {
+            $this->markTestSkipped('The footer post type is registered by an add-on.');
+        }
+        $this->setAllSiteFooter($this->footer());
+        $this->checkoutPage();
+        unregister_post_type('vcv_footers');
+        $this->registeredFooterPostType = false;
+
+        $this->assertSame(0, $this->call('getCheckoutFooterId', []));
+    }
+
+    public function testNoPostDoesntRaiseNotices()
+    {
+        $this->setAllSiteFooter($this->footer());
+        unset($GLOBALS['post']);
+
+        $this->assertIsInt($this->call('getCheckoutFooterId', []));
     }
 }
