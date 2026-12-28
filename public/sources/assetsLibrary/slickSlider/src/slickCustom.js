@@ -32,7 +32,7 @@ import './slickCustom.less';
 
     function Slick (element, settings) {
 
-      var _ = this, dataSettings;
+      var _ = this;
 
       _.defaults = {
         accessibility: true,
@@ -141,18 +141,9 @@ import './slickCustom.less';
       _.windowWidth = 0;
       _.windowTimer = null;
 
-      dataSettings = $(element).data('slick') || {};
-      // Markup can only change plain switches and numbers: text, object and array options
-      // (arrows, dots, asNavFor, responsive) reach jQuery and may be parsed as HTML.
-      dataSettings = $.isPlainObject(dataSettings) ? Object.keys(dataSettings).reduce(function (safeSettings, key) {
-        var value = dataSettings[key];
-        if (typeof value === 'boolean' || (typeof value === 'number' && isFinite(value))) {
-          safeSettings[key] = value;
-        }
-        return safeSettings;
-      }, {}) : {};
-
-      _.options = $.extend({}, _.defaults, settings, dataSettings);
+      // Options come only from the script that starts the slider. The data-slick attribute is not read:
+      // markup could set options that reach jQuery and are parsed as HTML (arrows, dots, asNavFor).
+      _.options = $.extend({}, _.defaults, settings);
 
       _.currentSlide = _.options.initialSlide;
 
