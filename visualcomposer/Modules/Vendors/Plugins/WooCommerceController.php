@@ -39,6 +39,8 @@ class WooCommerceController extends Container implements Module
         $this->addFilter('vcv:editors:editPostLinks:adminRowLinks', 'isShop');
         $this->addFilter('vcv:themeEditor:layoutController:getOtherPageTemplatePartData:isArchive', 'isCategory');
         $this->addFilter('vcv:ajax:elements:ajaxShortcode:adminNonce', 'removeGeoLocation', -1);
+        /** @see \VisualComposer\Modules\Vendors\Plugins\WooCommerceController::addCheckoutFooterTemplatePart */
+        $this->wpAddFilter('get_block_templates', 'addCheckoutFooterTemplatePart', 100, 3);
         $this->wpAddAction('enqueue_block_editor_assets', 'outputWooCommerce');
         $this->wpAddAction('edit_form_top', 'outputWooCommerce');
     }
@@ -255,6 +257,111 @@ class WooCommerceController extends Container implements Module
             || (is_shop() && vchelper('Options')->get('headerFooterSettingsPageType-woocommerce-shop'));
 
         return $isArchive && !$hasOwnSettings;
+    }
+
+    /**
+     * The WooCommerce "Page: Checkout" block template has no footer template part,
+     * so a Visual Composer footer selected for the checkout has no place to replace.
+     * Add a footer template part to the template used on the front end of the checkout.
+     *
+     * @param \WP_Block_Template[] $templates
+     * @param array $query
+     * @param string $templateType
+     *
+     * @return \WP_Block_Template[]
+     */
+    protected function addCheckoutFooterTemplatePart($templates, $query, $templateType)
+    {
+        if (
+            $templateType !== 'wp_template'
+            || !is_array($templates)
+            || is_admin()
+            || (defined('REST_REQUEST') && REST_REQUEST)
+            || !function_exists('wp_is_block_theme')
+            || !wp_is_block_theme()
+            || !is_checkout()
+            || !$this->getCheckoutFooterId()
+        ) {
+            return $templates;
+        }
+
+        return $this->addFooterTemplatePart($templates, 'page-checkout');
+    }
+
+    /**
+     * Get the Visual Composer footer id used on the checkout page.
+     * Returns 0 when the Theme Builder footer won't replace the theme footer.
+     *
+     * @return int
+     */
+    protected function getCheckoutFooterId()
+    {
+        $sourceId = get_the_ID();
+        if (
+            !post_type_exists('vcv_footers')
+            || get_post_meta($sourceId, '_' . VCV_PREFIX . 'page-template', true) === 'theme:standard'
+        ) {
+            return 0;
+        }
+
+        $footerId = get_post_meta($sourceId, '_' . VCV_PREFIX . 'FooterTemplateId', true);
+        if (empty($footerId) || $footerId === 'default') {
+            $footerId = vchelper('Assets')->getTemplatePartId('footer');
+        }
+
+        return (int)$footerId;
+    }
+
+    /**
+     * Add a footer template part to the block template with the given slug when it doesn't have one.
+     *
+     * @param \WP_Block_Template[] $templates
+     * @param string $slug
+     *
+     * @return \WP_Block_Template[]
+     */
+    protected function addFooterTemplatePart($templates, $slug)
+    {
+        foreach ($templates as $key => $template) {
+            if (
+                !is_object($template)
+                || !isset($template->slug, $template->content)
+                || $template->slug !== $slug
+                || !is_string($template->content)
+                || $this->hasFooterTemplatePart(parse_blocks($template->content))
+            ) {
+                continue;
+            }
+            $template = clone $template;
+            $template->content .= "\n" . '<!-- wp:template-part {"slug":"footer","tagName":"footer"} /-->';
+            $templates[ $key ] = $template;
+        }
+
+        return $templates;
+    }
+
+    /**
+     * @param array $blocks
+     *
+     * @return bool
+     */
+    protected function hasFooterTemplatePart($blocks)
+    {
+        foreach ($blocks as $block) {
+            if (isset($block['blockName']) && $block['blockName'] === 'core/template-part') {
+                $attrs = isset($block['attrs']) && is_array($block['attrs']) ? $block['attrs'] : [];
+                foreach (['tagName', 'area', 'slug'] as $attr) {
+                    if (isset($attrs[ $attr ]) && $attrs[ $attr ] === 'footer') {
+                        return true;
+                    }
+                }
+            }
+            if (!empty($block['innerBlocks']) && $this->hasFooterTemplatePart($block['innerBlocks'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
