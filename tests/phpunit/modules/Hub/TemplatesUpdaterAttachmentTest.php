@@ -4,23 +4,26 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
 {
     protected $action = 'vcv:ajax:hub:update:attachment:meta:adminNonce';
 
-    protected $files = [];
+    protected $attachments = [];
+
+    protected $roleManagerEnabled;
 
     public function setUp(): void
     {
         parent::setUp();
         require_once ABSPATH . 'wp-admin/includes/image.php';
+        $this->roleManagerEnabled = VcvEnv::get('VCV_ADDON_ROLE_MANAGER_ENABLED');
     }
 
     public function tearDown(): void
     {
         vchelper('Request')->setData([]);
-        foreach ($this->files as $file) {
-            if (file_exists($file)) {
-                unlink($file);
-            }
+        foreach ($this->attachments as $attachmentId) {
+            wp_delete_attachment($attachmentId, true);
         }
-        $this->files = [];
+        $this->attachments = [];
+        VcvEnv::set('VCV_ADDON_ROLE_MANAGER_ENABLED', $this->roleManagerEnabled);
+        remove_role('vcv_test_hub_importer');
         wp_set_current_user(0);
         parent::tearDown();
     }
@@ -29,10 +32,9 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
     {
         $uploadDir = wp_upload_dir();
         $file = $uploadDir['path'] . '/vcv-test-attachment-' . wp_generate_password(8, false) . '.jpg';
-        copy(VCV_PLUGIN_DIR_PATH . 'elements/singleImage/singleImage/public/single-image.jpg', $file);
-        $this->files[] = $file;
+        copy($this->pluginImage(), $file);
 
-        return $this->factory->attachment->create_object(
+        $attachmentId = $this->factory->attachment->create_object(
             $file,
             0,
             [
@@ -40,6 +42,25 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
                 'post_author' => $authorId,
             ]
         );
+        $this->attachments[] = $attachmentId;
+
+        return $attachmentId;
+    }
+
+    /**
+     * 960x640 image in the plugin folder (outside uploads).
+     */
+    protected function pluginImage()
+    {
+        return VCV_PLUGIN_DIR_PATH . 'elements/singleImage/singleImage/public/single-image.jpg';
+    }
+
+    /**
+     * 520x240 image in the plugin folder (outside uploads).
+     */
+    protected function otherPluginImage()
+    {
+        return VCV_PLUGIN_DIR_PATH . 'elements/singleImage/singleImage/public/preview-single-image.jpg';
     }
 
     protected function updateAttachment($attachmentId, $path = null)
@@ -62,16 +83,69 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         }
     }
 
+    protected function createAdminAttachment()
+    {
+        $adminId = $this->factory->user->create(['role' => 'administrator']);
+
+        return $this->createImageAttachment($adminId);
+    }
+
+    protected function assertMetadataNotChanged($attachmentId)
+    {
+        $this->assertEmpty(wp_get_attachment_metadata($attachmentId));
+    }
+
     public function testContributorCannotUpdateAttachmentMeta()
     {
+        $attachmentId = $this->createAdminAttachment();
         $contributorId = $this->factory->user->create(['role' => 'contributor']);
-        $attachmentId = $this->createImageAttachment($contributorId);
         wp_set_current_user($contributorId);
+
+        // A valid image path: without the access check its metadata would be written to the attachment.
+        $result = $this->updateAttachment($attachmentId, $this->otherPluginImage());
+
+        $this->assertFalse($result['status']);
+        $this->assertMetadataNotChanged($attachmentId);
+    }
+
+    public function testEditorCannotUpdateAttachmentMeta()
+    {
+        $attachmentId = $this->createAdminAttachment();
+        $editorId = $this->factory->user->create(['role' => 'editor']);
+        wp_set_current_user($editorId);
 
         $result = $this->updateAttachment($attachmentId);
 
         $this->assertFalse($result['status']);
-        $this->assertEmpty(wp_get_attachment_metadata($attachmentId));
+        $this->assertMetadataNotChanged($attachmentId);
+    }
+
+    public function testAuthorCannotUpdateOwnAttachmentMeta()
+    {
+        $authorId = $this->factory->user->create(['role' => 'author']);
+        $attachmentId = $this->createImageAttachment($authorId);
+        wp_set_current_user($authorId);
+
+        $result = $this->updateAttachment($attachmentId);
+
+        $this->assertFalse($result['status']);
+        $this->assertMetadataNotChanged($attachmentId);
+    }
+
+    public function testAdminUpdatesAttachmentMeta()
+    {
+        $adminId = $this->factory->user->create(['role' => 'administrator']);
+        wp_set_current_user($adminId);
+        $this->grantHubAccess();
+        $attachmentId = $this->createImageAttachment($adminId);
+
+        $result = $this->updateAttachment($attachmentId);
+
+        $this->assertTrue($result['status']);
+        $metadata = wp_get_attachment_metadata($attachmentId);
+        $this->assertSame(960, (int)$metadata['width']);
+        $this->assertSame(640, (int)$metadata['height']);
+        $this->assertNotEmpty($metadata['sizes']);
     }
 
     public function testRequestPathIsIgnored()
@@ -80,15 +154,53 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         wp_set_current_user($adminId);
         $this->grantHubAccess();
         $attachmentId = $this->createImageAttachment($adminId);
-        $otherFile = VCV_PLUGIN_DIR_PATH . 'elements/singleImage/singleImage/public/preview-single-image.jpg';
 
-        $result = $this->updateAttachment($attachmentId, $otherFile);
+        $result = $this->updateAttachment($attachmentId, $this->otherPluginImage());
 
         $this->assertTrue($result['status']);
         $metadata = wp_get_attachment_metadata($attachmentId);
         $this->assertSame(960, (int)$metadata['width']);
         $this->assertSame(640, (int)$metadata['height']);
         $this->assertSame(get_post_meta($attachmentId, '_wp_attached_file', true), $metadata['file']);
+    }
+
+    public function testHubImporterUpdatesOwnAttachmentMeta()
+    {
+        // Hub access and edit_posts only: no edit_others_posts, no edit_published_posts.
+        add_role(
+            'vcv_test_hub_importer',
+            'VCV Test Hub Importer',
+            ['read' => true, 'edit_posts' => true, 'upload_files' => true, 'install_plugins' => true]
+        );
+        $userId = $this->factory->user->create(['role' => 'vcv_test_hub_importer']);
+        wp_set_current_user($userId);
+        $this->grantHubAccess();
+        $attachmentId = $this->createImageAttachment($userId);
+        $this->assertSame('inherit', get_post($attachmentId)->post_status);
+
+        $result = $this->updateAttachment($attachmentId);
+
+        $this->assertTrue($result['status']);
+        $metadata = wp_get_attachment_metadata($attachmentId);
+        $this->assertSame(960, (int)$metadata['width']);
+    }
+
+    public function testRoleManagerRequiresTemplatesHubPart()
+    {
+        VcvEnv::set('VCV_ADDON_ROLE_MANAGER_ENABLED', true);
+        $attachmentId = $this->createAdminAttachment();
+        $editorId = $this->factory->user->create(['role' => 'editor']);
+        wp_set_current_user($editorId);
+        $user = wp_get_current_user();
+        $user->add_cap('vcv_access_rules__hub_addons');
+
+        $this->assertFalse($this->updateAttachment($attachmentId)['status']);
+        $this->assertMetadataNotChanged($attachmentId);
+
+        $user->add_cap('vcv_access_rules__hub_elements_templates_blocks');
+
+        $this->assertTrue($this->updateAttachment($attachmentId)['status']);
+        $this->assertSame(960, (int)wp_get_attachment_metadata($attachmentId)['width']);
     }
 
     public function testAttachmentOutsideUploadsIsRejected()
@@ -98,11 +210,33 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         $this->grantHubAccess();
         $attachmentId = $this->createImageAttachment($adminId);
 
-        update_post_meta($attachmentId, '_wp_attached_file', 'php://filter/resource=' . ABSPATH . 'wp-config.php');
+        // An existing image outside uploads.
+        update_post_meta($attachmentId, '_wp_attached_file', $this->pluginImage());
         $this->assertFalse($this->updateAttachment($attachmentId)['status']);
+        $this->assertMetadataNotChanged($attachmentId);
 
-        update_post_meta($attachmentId, '_wp_attached_file', '../../wp-config.php');
+        // A traversal out of uploads to the same image.
+        $relative = '../' . str_repeat('../', 10) . ltrim($this->pluginImage(), '/');
+        update_post_meta($attachmentId, '_wp_attached_file', $relative);
         $this->assertFalse($this->updateAttachment($attachmentId)['status']);
+        $this->assertMetadataNotChanged($attachmentId);
+
+        update_post_meta($attachmentId, '_wp_attached_file', 'php://filter/resource=' . $this->pluginImage());
+        $this->assertFalse($this->updateAttachment($attachmentId)['status']);
+        $this->assertMetadataNotChanged($attachmentId);
+    }
+
+    public function testMissingAttachmentFileIsRejected()
+    {
+        $adminId = $this->factory->user->create(['role' => 'administrator']);
+        wp_set_current_user($adminId);
+        $this->grantHubAccess();
+        $attachmentId = $this->createImageAttachment($adminId);
+
+        update_post_meta($attachmentId, '_wp_attached_file', 'vcv-test-missing-' . wp_generate_password(8, false) . '.jpg');
+
+        $this->assertFalse($this->updateAttachment($attachmentId)['status']);
+        $this->assertMetadataNotChanged($attachmentId);
     }
 
     public function testOtherPostTypesAreRejected()
@@ -113,5 +247,29 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         $postId = $this->factory->post->create(['post_author' => $adminId]);
 
         $this->assertFalse($this->updateAttachment($postId)['status']);
+        $this->assertFalse($this->updateAttachment(0)['status']);
+        $this->assertFalse($this->updateAttachment(['1'])['status']);
+    }
+
+    public function testWindowsPathsAreCompared()
+    {
+        $controller = vcapp(\VisualComposer\Modules\Hub\Templates\TemplatesUpdater::class);
+        $method = new ReflectionMethod($controller, 'isPathInsideDir');
+        $method->setAccessible(true);
+
+        $this->assertTrue(
+            $method->invoke($controller, 'C:\\www\\wp-content\\uploads\\2026\\12\\a.jpg', 'C:\\www\\wp-content\\uploads')
+        );
+        $this->assertTrue(
+            $method->invoke($controller, 'c:\\www\\wp-content\\uploads\\a.jpg', 'C:\\www\\wp-content\\uploads\\')
+        );
+        $this->assertFalse(
+            $method->invoke($controller, 'C:\\www\\wp-content\\uploads-other\\a.jpg', 'C:\\www\\wp-content\\uploads')
+        );
+        $this->assertFalse(
+            $method->invoke($controller, 'C:\\www\\wp-config.php', 'C:\\www\\wp-content\\uploads')
+        );
+        $this->assertTrue($method->invoke($controller, '/var/www/uploads/2026/a.jpg', '/var/www/uploads'));
+        $this->assertFalse($method->invoke($controller, '/var/www/uploads2/a.jpg', '/var/www/uploads'));
     }
 }

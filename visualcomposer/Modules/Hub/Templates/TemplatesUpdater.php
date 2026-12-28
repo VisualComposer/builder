@@ -362,11 +362,12 @@ class TemplatesUpdater extends Container implements Module
      */
     protected function updateAttachment(Request $requestHelper)
     {
-        $attachmentId = (int)$requestHelper->input('vcv-attachment-id');
+        $attachmentId = $requestHelper->input('vcv-attachment-id');
+        $attachmentId = is_numeric($attachmentId) ? (int)$attachmentId : 0;
         if (
             !$attachmentId
             || get_post_type($attachmentId) !== 'attachment'
-            || !vchelper('HubDownload')->hasAccess()
+            || !vchelper('HubDownload')->hasAccess('elements_templates_blocks')
             || !vchelper('AccessCurrentUser')->wpAll(['edit_post', $attachmentId])->get()
         ) {
             return ['status' => false];
@@ -392,18 +393,47 @@ class TemplatesUpdater extends Container implements Module
     protected function getAttachmentPath($attachmentId)
     {
         $attachmentPath = get_attached_file($attachmentId, true);
-        if (!is_string($attachmentPath) || $attachmentPath === '' || strpos($attachmentPath, '://') !== false) {
+        $uploadDir = wp_upload_dir(null, false);
+        $baseDir = isset($uploadDir['basedir']) ? $uploadDir['basedir'] : '';
+        // Stream wrappers (php://, phar://, s3://) are never accepted, also not as the uploads folder.
+        if (!$this->isLocalPath($attachmentPath) || !$this->isLocalPath($baseDir)) {
             return false;
         }
 
-        $uploadDir = wp_upload_dir(null, false);
-        $baseDir = realpath($uploadDir['basedir']);
+        $baseDir = realpath($baseDir);
         $realPath = realpath($attachmentPath);
-        if (!$baseDir || !$realPath || !is_file($realPath) || strpos($realPath, trailingslashit($baseDir)) !== 0) {
+        if (!$baseDir || !$realPath || !is_file($realPath) || !$this->isPathInsideDir($realPath, $baseDir)) {
             return false;
         }
 
         return $attachmentPath;
+    }
+
+    /**
+     * @param mixed $path
+     *
+     * @return bool
+     */
+    protected function isLocalPath($path)
+    {
+        return is_string($path) && $path !== '' && strpos($path, '://') === false;
+    }
+
+    /**
+     * Check that a resolved path is inside a resolved folder.
+     * Both are normalised, so Windows paths with backslashes compare correctly.
+     *
+     * @param string $realPath
+     * @param string $realDir
+     *
+     * @return bool
+     */
+    protected function isPathInsideDir($realPath, $realDir)
+    {
+        $realPath = wp_normalize_path($realPath);
+        $realDir = trailingslashit(wp_normalize_path($realDir));
+
+        return strpos($realPath, $realDir) === 0;
     }
 
     /**
