@@ -221,15 +221,46 @@ class UntrustedPostContentTest extends WP_UnitTestCase
     public function testSanitizeUntrustedPostContentDoesNotRestoreQuotesOfPluginShortcodes()
     {
         $helper = vchelper('AccessUserCapabilities');
-        $content = '[vcv_widgets key="x"] [vcv_encoded_shortcode text="x"] [vcvSingleImage src="x"]'
-            . '[caption id="a"][vcvSingleImage class="x" src="/m.jpg" alt="a" ][/caption]'
-            . '[gallery ids="1" x=\'[vcv_widgets key="k"]\']';
+        $content = '[vcvUploadUrl key="x"] [caption id="a"][vcvUploadUrl class="x" ][/caption]'
+            . '[gallery ids="1" x=\'[vcvUploadUrl key="k"]\']';
 
         $sanitized = $helper->sanitizeUntrustedPostContent($content);
 
         $this->assertSame(0, preg_match('/\[vcv[^\]]*"/i', $sanitized));
-        $this->assertStringContainsString('[vcv_widgets key=&quot;x&quot;]', $sanitized);
-        $this->assertStringContainsString('[caption id="a"][vcvSingleImage class=&quot;x&quot;', $sanitized);
-        $this->assertStringContainsString('[vcv_widgets key=&quot;k&quot;]', $sanitized);
+        $this->assertStringContainsString('[vcvUploadUrl key=&quot;x&quot;]', $sanitized);
+        $this->assertStringContainsString('[caption id="a"][vcvUploadUrl class=&quot;x&quot;', $sanitized);
+        $this->assertStringContainsString('[vcvUploadUrl key=&quot;k&quot;]', $sanitized);
+    }
+
+    public function testSanitizeUntrustedPostContentRemovesCodeShortcodes()
+    {
+        $helper = vchelper('AccessUserCapabilities');
+
+        $this->assertSame('<p>a  b</p>', $helper->sanitizeUntrustedPostContent('<p>a [vcv_widgets x="1"] b</p>'));
+        $this->assertSame(
+            '<p>a x b</p>',
+            $helper->sanitizeUntrustedPostContent('<p>a [vcv_encoded_shortcode]x[/vcv_encoded_shortcode] b</p>')
+        );
+        $this->assertSame('<p></p>', $helper->sanitizeUntrustedPostContent('<p>[vcvSingleImage src="x"]</p>'));
+        // Forms that become one when the editor parses the content: the content is not imported.
+        $forms = [
+            '<p>&#91;vcv_widgets x=1]</p>',
+            '<p>&#x5b;vcv_widgets]</p>',
+            '<p>&lbrack;vcv_widgets]</p>',
+            '<p>&#91vcv_widgets]</p>',
+            '<p>&amp;#91;vcv_widgets]</p>',
+            '<p>[</b>vcv_widgets x="1"]</p>',
+            '<p>[<span class="vcvhelper"></span>vcv_widgets]</p>',
+            '<p>[<!-- x -->vcv_widgets]</p>',
+        ];
+        foreach ($forms as $form) {
+            $this->assertSame('', $helper->sanitizeUntrustedPostContent($form), $form);
+        }
+        // Other shortcodes are kept with their quotes.
+        $content = '<p>Say "hi" [gallery ids="1,2"]</p><!-- wp:paragraph --><p>t</p><!-- /wp:paragraph -->';
+        $this->assertSame(
+            '<p>Say &quot;hi&quot; [gallery ids="1,2"]</p><!-- wp:paragraph --><p>t</p><!-- /wp:paragraph -->',
+            $helper->sanitizeUntrustedPostContent($content)
+        );
     }
 }

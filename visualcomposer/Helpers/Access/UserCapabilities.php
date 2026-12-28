@@ -251,7 +251,8 @@ class UserCapabilities implements Helper
      * HTML goes through wp_kses_post, then reserved editor attributes (data-vcvs-*) and unsafe URL schemes
      * are removed. Only block markers and the
      * more, nextpage and noteaser comments are kept. Quotes in text are encoded, except inside shortcodes,
-     * so they still work after the editor saves the content.
+     * so they still work after the editor saves the content. Plugin shortcodes that output code are removed;
+     * if one remains in another form (for example written with character references), the result is empty.
      *
      * @param string $content
      *
@@ -267,7 +268,7 @@ class UserCapabilities implements Helper
             function ($matches) {
                 return $this->sanitizePostContentComment($matches[0]);
             },
-            wp_kses_post($content)
+            wp_kses_post($this->removeCodeShortcodes($content))
         );
         $parts = preg_split('/(<[^>]*>)/', (string)$content, -1, PREG_SPLIT_DELIM_CAPTURE);
         foreach ($parts as $index => $part) {
@@ -281,8 +282,15 @@ class UserCapabilities implements Helper
                 $parts[ $index ] = strpos($part, '<!--') === 0 ? $this->sanitizePostContentComment($part) : '';
             }
         }
+        $content = implode('', $parts);
+        // Checked on the result, also with tags and comments left out: the editor can remove a tag between
+        // two parts of the text.
+        $text = preg_replace('/<[^>]*>/', '', $content);
+        if ($this->hasCodeShortcode($content) || $this->hasCodeShortcode((string)$text)) {
+            return '';
+        }
 
-        return implode('', $parts);
+        return $content;
     }
 
     /**
