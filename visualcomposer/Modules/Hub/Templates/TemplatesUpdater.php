@@ -341,7 +341,7 @@ class TemplatesUpdater extends Container implements Module
             get_the_ID()
         );
 
-        self::$needAttachmentMetadataList[$attachmentId] = $imageNewUrl;
+        self::$needAttachmentMetadataList[ $attachmentId ] = $attachmentId;
 
         $this->importedImages[ $imageUrl ] = [
             'id' => $attachment,
@@ -352,20 +352,58 @@ class TemplatesUpdater extends Container implements Module
     }
 
     /**
-     * Update attachment.
+     * Update the metadata of an image imported with a Hub template.
+     * The file is always the attachment's own file in the uploads folder, never a path from the request.
      *
      * @param \VisualComposer\Helpers\Request $requestHelper
      *
      * @return bool[]
+     * @throws \Exception
      */
     protected function updateAttachment(Request $requestHelper)
     {
-        $attachmentId = $requestHelper->input('vcv-attachment-id');
-        $attachmentPath = $requestHelper->input('vcv-attachment-path');
+        $attachmentId = (int)$requestHelper->input('vcv-attachment-id');
+        if (
+            !$attachmentId
+            || get_post_type($attachmentId) !== 'attachment'
+            || !vchelper('HubDownload')->hasAccess()
+            || !vchelper('AccessCurrentUser')->wpAll(['edit_post', $attachmentId])->get()
+        ) {
+            return ['status' => false];
+        }
+
+        $attachmentPath = $this->getAttachmentPath($attachmentId);
+        if (!$attachmentPath) {
+            return ['status' => false];
+        }
 
         $this->updateAttachmentMeta($attachmentId, $attachmentPath);
 
         return ['status' => true];
+    }
+
+    /**
+     * Get the attachment's file if it is a local file inside the uploads folder.
+     *
+     * @param int $attachmentId
+     *
+     * @return string|false
+     */
+    protected function getAttachmentPath($attachmentId)
+    {
+        $attachmentPath = get_attached_file($attachmentId, true);
+        if (!is_string($attachmentPath) || $attachmentPath === '' || strpos($attachmentPath, '://') !== false) {
+            return false;
+        }
+
+        $uploadDir = wp_upload_dir(null, false);
+        $baseDir = realpath($uploadDir['basedir']);
+        $realPath = realpath($attachmentPath);
+        if (!$baseDir || !$realPath || !is_file($realPath) || strpos($realPath, trailingslashit($baseDir)) !== 0) {
+            return false;
+        }
+
+        return $attachmentPath;
     }
 
     /**
