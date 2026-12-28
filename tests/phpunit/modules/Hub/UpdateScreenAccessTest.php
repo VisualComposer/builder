@@ -117,6 +117,22 @@ class UpdateScreenAccessTest extends WP_UnitTestCase
         return 'editor-output';
     }
 
+    /**
+     * The plugin dashboard layout (settings/layouts/dashboard-main-layout.php) hides
+     * #wpcontent .notice, .updated, .update-nag and .error with display:none.
+     */
+    protected function assertNoticeNotHiddenByDashboard($output)
+    {
+        preg_match_all('/class="([^"]*)"/', $output, $matches);
+        foreach ($matches[1] as $classes) {
+            $classList = preg_split('/\s+/', trim($classes));
+            foreach (['notice', 'updated', 'update-nag', 'error'] as $hiddenClass) {
+                $this->assertFalse(in_array($hiddenClass, $classList, true), 'hidden class ' . $hiddenClass);
+            }
+        }
+        $this->assertStringContainsString('class="vcv-update-notice"', $output);
+    }
+
     public function testCanRunRequiredActions()
     {
         $updateHelper = vchelper('HubUpdate');
@@ -165,6 +181,7 @@ class UpdateScreenAccessTest extends WP_UnitTestCase
 
         $output = $controller->call('afterRender', ['']);
         $this->assertStringContainsString($this->noticeText, $output);
+        $this->assertNoticeNotHiddenByDashboard($output);
         $this->assertEquals(1, vchelper('Options')->get('bundleUpdateRequired'));
     }
 

@@ -338,8 +338,11 @@ class Update implements Helper
      */
     public function getUpdateNotice()
     {
+        // Not the WordPress "notice" class: the plugin dashboard hides WordPress notices.
         return sprintf(
-            '<div class="notice notice-warning inline vcv-update-notice"><p>%s</p></div>',
+            '<div class="vcv-update-notice" style="%s"><p style="margin:.8em 0;line-height:1.5;">%s</p></div>',
+            'background:#fff;border-left:4px solid #dba617;box-shadow:0 1px 1px rgba(0,0,0,.04);'
+            . 'margin:20px 0;padding:1px 12px;color:#3c434a;font-size:14px;',
             esc_html__(
                 'Visual Composer needs to be updated. Ask an administrator to open Visual Composer to finish the update.',
                 'visualcomposer'

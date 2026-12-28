@@ -207,6 +207,23 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         $this->assertSame(960, (int)wp_get_attachment_metadata($attachmentId)['width']);
     }
 
+    public function testHubAccessWithoutEditPostIsRejected()
+    {
+        // Hub access, but no edit_others_posts: can't change the admin's attachment.
+        add_role(
+            'vcv_test_hub_importer',
+            'VCV Test Hub Importer',
+            ['read' => true, 'edit_posts' => true, 'upload_files' => true, 'install_plugins' => true]
+        );
+        $attachmentId = $this->createAdminAttachment();
+        $userId = $this->factory->user->create(['role' => 'vcv_test_hub_importer']);
+        wp_set_current_user($userId);
+        $this->grantHubAccess();
+
+        $this->assertFalse($this->updateAttachment($attachmentId)['status']);
+        $this->assertMetadataNotChanged($attachmentId);
+    }
+
     public function testRoleManagerRequiresTemplatesHubPart()
     {
         VcvEnv::set('VCV_ADDON_ROLE_MANAGER_ENABLED', true);
@@ -243,7 +260,8 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         $this->assertFalse($this->updateAttachment($attachmentId)['status']);
         $this->assertMetadataNotChanged($attachmentId);
 
-        update_post_meta($attachmentId, '_wp_attached_file', 'php://filter/resource=' . $this->pluginImage());
+        // Any scheme, not a local file.
+        update_post_meta($attachmentId, '_wp_attached_file', 'zip://' . $this->pluginImage() . '#vcv-test-image.jpg');
         $this->assertFalse($this->updateAttachment($attachmentId)['status']);
         $this->assertMetadataNotChanged($attachmentId);
     }
@@ -289,7 +307,7 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
             $method->invoke($controller, 'C:\\www\\wp-content\\uploads-other\\a.jpg', 'C:\\www\\wp-content\\uploads')
         );
         $this->assertFalse(
-            $method->invoke($controller, 'C:\\www\\wp-config.php', 'C:\\www\\wp-content\\uploads')
+            $method->invoke($controller, 'C:\\www\\vcv-test-file.txt', 'C:\\www\\wp-content\\uploads')
         );
         $this->assertTrue($method->invoke($controller, '/var/www/uploads/2026/a.jpg', '/var/www/uploads'));
         $this->assertFalse($method->invoke($controller, '/var/www/uploads2/a.jpg', '/var/www/uploads'));

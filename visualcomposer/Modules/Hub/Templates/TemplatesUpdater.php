@@ -407,7 +407,7 @@ class TemplatesUpdater extends Container implements Module
         $attachmentPath = get_attached_file($attachmentId, true);
         $uploadDir = wp_upload_dir(null, false);
         $baseDir = isset($uploadDir['basedir']) ? $uploadDir['basedir'] : '';
-        // Stream wrappers (php://, phar://, s3://) are never accepted, also not as the uploads folder.
+        // Stream wrappers (scheme://) are never accepted, also not as the uploads folder.
         if (!$this->isLocalPath($attachmentPath) || !$this->isLocalPath($baseDir)) {
             return false;
         }
