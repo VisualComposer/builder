@@ -44,6 +44,15 @@ type Variable = {
 // compute once, optimization for recalculate styles
 const isRTL = window.getComputedStyle(document.body).direction === 'rtl'
 
+// Marks the helpers the editor renders itself (see normalizeHtml). It changes on every editor load,
+// so markup stored in posts or other data can't carry it.
+const helperToken = (() => {
+  const bytes = new Uint8Array(16)
+  const cryptoApi = window.crypto || (window as Window & { msCrypto?: Crypto }).msCrypto
+  cryptoApi.getRandomValues(bytes)
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+})()
+
 const API = {
   ajaxRequests: <{tag:string, data:AjaxData, successCallback:Callback, errorCallback:Callback}[]>[],
   ajaxCall: false,
@@ -211,10 +220,36 @@ const API = {
       })
     })
   },
+  helperTokenAttribute: 'data-vcv-helper-token',
+  // Value for the helperTokenAttribute of helpers the editor renders, when they can end up inside another helper's
+  // data-vcvs-html (inline edited text, HTML editor and dynamic field values, lazy loaded backgrounds).
+  getHelperToken ():string {
+    return helperToken
+  },
+  // Helpers inside decoded data-vcvs-html are decoded too only when the editor rendered them. Any other helper
+  // (from post content, dynamic field values, ...) is removed without reading its data-vcvs-html.
+  removeUnmarkedHelpers (fragment:DocumentFragment) {
+    fragment.querySelectorAll('vcvhelper, .vcvhelper').forEach((node) => {
+      if (node.parentNode && node.getAttribute(API.helperTokenAttribute) !== helperToken) {
+        node.parentNode.removeChild(node)
+      }
+    })
+  },
+  // Saved markup of a layout node. The markup is made from a copy in an inert document whose helpers have no
+  // children: only a helper's data-vcvs-html is saved, so its children (editor previews, server output) are not
+  // serialized and parsed again outside the helper.
+  normalizeLayoutHtml (node:Element|null|undefined):string {
+    if (!node) {
+      return ''
+    }
+    const inertDocument = document.implementation.createHTMLDocument('')
+    const copy = inertDocument.importNode(node, true) as Element
+    copy.querySelectorAll('vcvhelper, .vcvhelper').forEach((helper) => {
+      helper.textContent = ''
+    })
+    return API.normalizeHtml(copy.innerHTML)
+  },
   normalizeHtml (data:string) {
-    data = data
-      .replace(/<!--\[vcvSourceHtml]/g, '')
-      .replace(/\[\/vcvSourceHtml]-->/g, '')
     // .replace(/&quot;/g, "'")
     const range = document.createRange()
     const documentFragment = range.createContextualFragment(data)
@@ -227,11 +262,15 @@ const API = {
       const sourceHtml = helper.getAttribute('data-vcvs-html')
       if (sourceHtml) {
         const textNode = range.createContextualFragment(sourceHtml)
+        API.removeUnmarkedHelpers(textNode)
         parentNode.insertBefore(textNode, helper)
       }
       parentNode.removeChild(helper)
       helper = documentFragment.querySelector('vcvhelper, .vcvhelper')
     }
+    documentFragment.querySelectorAll(`[${API.helperTokenAttribute}]`).forEach((node) => {
+      node.removeAttribute(API.helperTokenAttribute)
+    })
 
     const deleteAttribute = 'data-vce-delete-attr'
     const deleteAttrElements = Array.from(documentFragment.querySelectorAll(`[${deleteAttribute}]`))
@@ -270,8 +309,6 @@ const API = {
   },
   getTextContent (data:string) {
     data = data
-      .replace(/<!--\[vcvSourceHtml]/g, '')
-      .replace(/\[\/vcvSourceHtml]-->/g, '')
       .replace(/<\//g, ' </')
     // .replace(/&quot;/g, "'")
     // TODO: filter HTML for shortcodes

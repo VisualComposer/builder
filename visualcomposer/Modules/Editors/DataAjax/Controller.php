@@ -154,7 +154,12 @@ class Controller extends Container implements Module
                 $data = vchelper('AccessUserCapabilities')->sanitizeUntrustedPageContent($data);
             }
             // @codingStandardsIgnoreLine
-            $response['post_content'] = $post->post_content;
+            $postContent = $post->post_content;
+            // The editor imports post content when there is no editor data.
+            if (!vchelper('AccessUserCapabilities')->isContentAuthorTrusted($sourceId)) {
+                $postContent = vchelper('AccessUserCapabilities')->sanitizeUntrustedPostContent($postContent);
+            }
+            $response['post_content'] = $postContent;
             $responseExtra = $filterHelper->fire(
                 'vcv:dataAjax:getData',
                 [
