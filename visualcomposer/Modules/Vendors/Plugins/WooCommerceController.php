@@ -371,6 +371,9 @@ class WooCommerceController extends Container implements Module
     }
 
     /**
+     * Check if the blocks have a footer the Theme Builder footer replaces: any block with
+     * the footer HTML element or area, or a template part whose slug is a footer-area part.
+     *
      * @param array $blocks
      *
      * @return bool
@@ -381,25 +384,26 @@ class WooCommerceController extends Container implements Module
             if (!is_array($block)) {
                 continue;
             }
-            if (isset($block['blockName']) && $block['blockName'] === 'core/template-part') {
-                $attrs = isset($block['attrs']) && is_array($block['attrs']) ? $block['attrs'] : [];
-                foreach (['tagName', 'area', 'slug'] as $attr) {
-                    if (isset($attrs[ $attr ]) && $attrs[ $attr ] === 'footer') {
-                        return true;
-                    }
-                }
-                if (
-                    empty($attrs['tagName'])
-                    && empty($attrs['area'])
-                    && !empty($attrs['slug'])
-                    && is_string($attrs['slug'])
-                    && $this->getTemplatePartArea(
-                        $attrs['slug'],
-                        !empty($attrs['theme']) && is_string($attrs['theme']) ? $attrs['theme'] : ''
-                    ) === 'footer'
-                ) {
-                    return true;
-                }
+            $attrs = isset($block['attrs']) && is_array($block['attrs']) ? $block['attrs'] : [];
+            if (!empty($attrs['tagName'])) {
+                $area = $attrs['tagName'];
+            } elseif (!empty($attrs['area'])) {
+                $area = $attrs['area'];
+            } elseif (
+                isset($block['blockName'])
+                && $block['blockName'] === 'core/template-part'
+                && !empty($attrs['slug'])
+                && is_string($attrs['slug'])
+            ) {
+                $area = $this->getTemplatePartArea(
+                    $attrs['slug'],
+                    !empty($attrs['theme']) && is_string($attrs['theme']) ? $attrs['theme'] : ''
+                );
+            } else {
+                $area = '';
+            }
+            if ($area === 'footer') {
+                return true;
             }
             if (
                 !empty($block['innerBlocks'])
