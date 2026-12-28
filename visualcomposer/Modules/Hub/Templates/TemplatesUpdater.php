@@ -367,7 +367,7 @@ class TemplatesUpdater extends Container implements Module
         if (
             !$attachmentId
             || get_post_type($attachmentId) !== 'attachment'
-            || !vchelper('HubDownload')->hasAccess('elements_templates_blocks')
+            || !$this->canImportTemplates()
             || !vchelper('AccessCurrentUser')->wpAll(['edit_post', $attachmentId])->get()
         ) {
             return ['status' => false];
@@ -381,6 +381,18 @@ class TemplatesUpdater extends Container implements Module
         $this->updateAttachmentMeta($attachmentId, $attachmentPath);
 
         return ['status' => true];
+    }
+
+    /**
+     * Templates are imported from the Hub (template download, needs the templates Hub part)
+     * and on the Update screen (Hub update actions, also run by users with manage_options).
+     *
+     * @return bool
+     */
+    protected function canImportTemplates()
+    {
+        return vchelper('HubDownload')->hasAccess('elements_templates_blocks')
+            || vchelper('AccessCurrentUser')->wpAll('manage_options')->get();
     }
 
     /**

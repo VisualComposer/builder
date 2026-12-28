@@ -6,6 +6,8 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
 
     protected $attachments = [];
 
+    protected $files = [];
+
     protected $roleManagerEnabled;
 
     public function setUp(): void
@@ -22,6 +24,13 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
             wp_delete_attachment($attachmentId, true);
         }
         $this->attachments = [];
+        // Some tests change _wp_attached_file, so remove the copied files too.
+        foreach ($this->files as $file) {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+        }
+        $this->files = [];
         VcvEnv::set('VCV_ADDON_ROLE_MANAGER_ENABLED', $this->roleManagerEnabled);
         remove_role('vcv_test_hub_importer');
         wp_set_current_user(0);
@@ -33,6 +42,7 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         $uploadDir = wp_upload_dir();
         $file = $uploadDir['path'] . '/vcv-test-attachment-' . wp_generate_password(8, false) . '.jpg';
         copy($this->pluginImage(), $file);
+        $this->files[] = $file;
 
         $attachmentId = $this->factory->attachment->create_object(
             $file,
@@ -183,6 +193,18 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         $this->assertTrue($result['status']);
         $metadata = wp_get_attachment_metadata($attachmentId);
         $this->assertSame(960, (int)$metadata['width']);
+    }
+
+    public function testManageOptionsUserUpdatesAttachmentMeta()
+    {
+        // Runs the Update screen without install_plugins (DISALLOW_FILE_MODS, multisite site admin).
+        $attachmentId = $this->createAdminAttachment();
+        $editorId = $this->factory->user->create(['role' => 'editor']);
+        wp_set_current_user($editorId);
+        wp_get_current_user()->add_cap('manage_options');
+
+        $this->assertTrue($this->updateAttachment($attachmentId)['status']);
+        $this->assertSame(960, (int)wp_get_attachment_metadata($attachmentId)['width']);
     }
 
     public function testRoleManagerRequiresTemplatesHubPart()
