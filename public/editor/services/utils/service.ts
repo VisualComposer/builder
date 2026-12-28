@@ -48,11 +48,7 @@ const isRTL = window.getComputedStyle(document.body).direction === 'rtl'
 // so markup stored in posts or other data can't carry it.
 const helperToken = (() => {
   const bytes = new Uint8Array(16)
-  if (window.crypto && window.crypto.getRandomValues) {
-    window.crypto.getRandomValues(bytes)
-  } else {
-    bytes.forEach((byte, index) => { bytes[index] = Math.floor(Math.random() * 256) })
-  }
+  window.crypto.getRandomValues(bytes)
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 })()
 
