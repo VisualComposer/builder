@@ -60,12 +60,43 @@ class PostDataController extends Container implements Module
             $payload = array_merge($payload, ['forceAddField' => $response['forceAddField']]);
         }
 
-        $response['postData'] = vcfilter(
+        $postData = vcfilter(
             'vcv:editor:data:postData',
             $postDataHelper->getDefaultPostData($payload['sourceId']),
             $payload
         );
+        $response['postData'] = $this->removeEditorHelperMarkup($postData);
 
         return $response;
+    }
+
+    /**
+     * Values of other posts (excerpt, custom fields) are shown in the editor's helpers, which decode
+     * data-vcvs-* attributes and remove vcvSourceHtml comment markers. No post value needs them, so they are removed
+     * from every value, whoever wrote it.
+     *
+     * @param mixed $value
+     *
+     * @return mixed
+     */
+    protected function removeEditorHelperMarkup($value)
+    {
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $value[ $key ] = $this->removeEditorHelperMarkup($item);
+            }
+
+            return $value;
+        }
+        if (!is_string($value)) {
+            return $value;
+        }
+        do {
+            $previous = $value;
+            // Removing one can join the text around it into another.
+            $value = (string)preg_replace('/data-vcvs-|vcvSourceHtml/i', '', $value);
+        } while ($value !== $previous);
+
+        return $value;
     }
 }
