@@ -275,9 +275,10 @@ class UserCapabilities implements Helper
                 $parts[ $index ] = $this->writePostContentText($part);
             } elseif (preg_match('/^<\/?[a-zA-Z]/', $part)) {
                 $parts[ $index ] = $this->escapeTagAttributes($part, true);
-            } elseif (strpos($part, '<!--') !== 0) {
-                // Other markup (<!...>, <?...>) is a comment to the browser, and only checked comments are kept.
-                $parts[ $index ] = '';
+            } else {
+                // Comments are checked again on the final parts. Other markup (<!...>, <?...>) is a comment
+                // to the browser and is removed.
+                $parts[ $index ] = strpos($part, '<!--') === 0 ? $this->sanitizePostContentComment($part) : '';
             }
         }
 
@@ -308,8 +309,8 @@ class UserCapabilities implements Helper
     }
 
     /**
-     * Write a text part of untrusted post content: quotes as entities show the same. Shortcodes of other plugins
-     * and WordPress keep their quotes, so they still work when the editor saves the content.
+     * Write a text part of untrusted post content: quotes as entities show the same. Opening tags of shortcodes
+     * of other plugins and WordPress keep their quotes, so they still work when the editor saves the content.
      *
      * @param string $text
      *
@@ -327,14 +328,21 @@ class UserCapabilities implements Helper
         if (empty($tagNames) || strpos($text, '[') === false) {
             return strtr($text, $quotes);
         }
+        $names = implode(
+            '|',
+            array_map(
+                function ($name) {
+                    return preg_quote($name, '/');
+                },
+                $tagNames
+            )
+        );
+        // Only the opening tag of a shortcode, without brackets inside it: enclosed content and anything
+        // nested (such as one of the plugin's own shortcodes) is text.
         $written = preg_replace_callback(
-            '/' . get_shortcode_regex($tagNames) . '|["\'`<]/s',
+            '/\[(?:' . $names . ')(?![\w-])[^\[\]<]*\]|["\'`<]/',
             function ($matches) use ($quotes) {
-                if (isset($quotes[ $matches[0] ])) {
-                    return $quotes[ $matches[0] ];
-                }
-
-                return str_replace('<', '&lt;', $matches[0]);
+                return isset($quotes[ $matches[0] ]) ? $quotes[ $matches[0] ] : $matches[0];
             },
             $text
         );

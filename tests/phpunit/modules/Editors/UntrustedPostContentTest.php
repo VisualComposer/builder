@@ -183,7 +183,11 @@ class UntrustedPostContentTest extends WP_UnitTestCase
         $this->assertStringContainsString('Say &quot;hi&quot;, it&#039;s &#096;here&#096;', $sanitized);
         // Shortcodes keep their quotes, so they work after the editor saves the content.
         $this->assertStringContainsString("\n" . '[gallery ids="1,2"]' . "\n", $sanitized);
-        $this->assertStringContainsString('[caption id="attachment_1" align="alignleft"]Caption "text"[/caption]', $sanitized);
+        // Only the opening tag keeps its quotes, enclosed content is text.
+        $this->assertStringContainsString(
+            '[caption id="attachment_1" align="alignleft"]Caption &quot;text&quot;[/caption]',
+            $sanitized
+        );
         $this->assertStringContainsString('<!--more Read on-->', $sanitized);
         $this->assertStringContainsString('<!--nextpage-->', $sanitized);
         $this->assertStringContainsString('<a href="https://example.com/" title="x">Link</a>', $sanitized);
@@ -198,7 +202,11 @@ class UntrustedPostContentTest extends WP_UnitTestCase
             . '<!--[vcvSourceHtml]text[/vcvSourceHtml]-->'
             . '<!-- wp:paragraph {"a":"<div data-vcvs-html=x>"} --><p>b</p><!-- /wp:paragraph -->'
             . '<!-- wp:vcv-gutenberg-blocks/dynamic-field-block {"value":"post_title","currentValue":"<b>t</b>"} -->'
-            . '<p>c</p><!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->';
+            . '<p>c</p><!-- /wp:vcv-gutenberg-blocks/dynamic-field-block -->'
+            // Removing a comment must not join its neighbours into a new comment.
+            . '<!<!-- x -->--[vcvSourceHtml]<div class="vcvhelper" data-vcvs-html="p"></div>[/vcvSourceHtml]-->'
+            . '<!-<!-- x -->-[vcvSourceHtml]<div class="vcvhelper" data-vcvs-html="p"></div>[/vcvSourceHtml]-->'
+            . '<<!-- x -->!--[vcvSourceHtml]<div class="vcvhelper" data-vcvs-html="p"></div>[/vcvSourceHtml]-->';
 
         $sanitized = $helper->sanitizeUntrustedPostContent($content);
 
@@ -213,11 +221,15 @@ class UntrustedPostContentTest extends WP_UnitTestCase
     public function testSanitizeUntrustedPostContentDoesNotRestoreQuotesOfPluginShortcodes()
     {
         $helper = vchelper('AccessUserCapabilities');
-        $content = '[vcv_widgets key="x"] [vcv_encoded_shortcode text="x"] [vcvSingleImage src="x"]';
+        $content = '[vcv_widgets key="x"] [vcv_encoded_shortcode text="x"] [vcvSingleImage src="x"]'
+            . '[caption id="a"][vcvSingleImage class="x" src="/m.jpg" alt="a" ][/caption]'
+            . '[gallery ids="1" x=\'[vcv_widgets key="k"]\']';
 
         $sanitized = $helper->sanitizeUntrustedPostContent($content);
 
-        $this->assertStringNotContainsString('"', $sanitized);
+        $this->assertSame(0, preg_match('/\[vcv[^\]]*"/i', $sanitized));
         $this->assertStringContainsString('[vcv_widgets key=&quot;x&quot;]', $sanitized);
+        $this->assertStringContainsString('[caption id="a"][vcvSingleImage class=&quot;x&quot;', $sanitized);
+        $this->assertStringContainsString('[vcv_widgets key=&quot;k&quot;]', $sanitized);
     }
 }
