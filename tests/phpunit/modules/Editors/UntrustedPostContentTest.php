@@ -282,6 +282,10 @@ class UntrustedPostContentTest extends WP_UnitTestCase
             '<p><b>t</b></p>',
             $helper->sanitizeUntrustedPostContent('<p><b class="vcv&#104;elper">t</b></p>')
         );
+        $classes = ['<b CLASS="vcvhelper">t</b>', "<b class='vcvhelper'>t</b>", '<b class=vcvhelper>t</b>', '<b class="x" class="vcvhelper">t</b>'];
+        foreach ($classes as $content) {
+            $this->assertSame(0, preg_match('/vcvhelper/i', $helper->sanitizeUntrustedPostContent($content)), $content);
+        }
         // Other classes are kept as they are.
         $this->assertSame(
             '<p class="a vcvhelper-x">t</p>',
@@ -289,25 +293,39 @@ class UntrustedPostContentTest extends WP_UnitTestCase
         );
     }
 
-    public function testSanitizeUntrustedPostContentRemovesTextThatTheBrowserMovesOutOfTables()
+    public function testSanitizeUntrustedPostContentRemovesTablesThatAreNotWellFormed()
     {
         $helper = vchelper('AccessUserCapabilities');
 
+        // The browser moves text and tags out of such tables, so the table tags are removed.
+        $this->assertSame('', $helper->sanitizeUntrustedPostContent('<p>[</p><table><tr><td>c</td></tr>vcv_widgets]</table>'));
         $this->assertSame(
-            '<p>[</p><table><tr><td>c</td></tr></table>',
-            $helper->sanitizeUntrustedPostContent('<p>[</p><table><tr><td>c</td></tr>vcv_widgets]</table>')
-        );
-        $this->assertSame(
-            '[<table><tr><td>c</td></tr></table>',
+            '',
             $helper->sanitizeUntrustedPostContent('[<table><tr><td>c</td></tr>vc<b>v_w</b>idgets]</table>')
         );
         $this->assertSame(
-            '<table><tr><td>c</td></tr></table>',
+            '<b>x</b>c',
             $helper->sanitizeUntrustedPostContent('<table><tr><b>x</b><td>c</td></tr></table>')
         );
-        // Cells, captions, nested tables and whitespace stay.
-        $table = "<table><caption>Cap</caption>\n<tbody><tr><td>a<table><tr><td>b</td></tr></table>c</td>"
-            . "<th>d</th></tr></tbody></table><p>after</p>";
-        $this->assertSame($table, $helper->sanitizeUntrustedPostContent($table));
+        $notWellFormed = [
+            '[vc<table><tr><td>x</tbody>v_widgets]</table>',
+            '[vc<table><td>x</tr>v_widgets]</table>',
+            '[vc<table><tr><td>x<table></td></table></tr>v_widgets]</table>',
+            '[vc<table><tr><td>xv_widgets]',
+        ];
+        foreach ($notWellFormed as $content) {
+            $this->assertSame('[vcxv_widgets]', $helper->sanitizeUntrustedPostContent($content));
+        }
+        // Well-formed tables stay, also with a row directly in the table.
+        $tables = [
+            "<table><caption>Cap</caption>\n<tbody><tr><td>a<table><tr><td>b</td></tr></table>c</td>"
+            . "<th>d</th></tr></tbody></table><p>after</p>",
+            '<figure class="wp-block-table"><table><thead><tr><th>h</th></tr></thead><tbody><tr><td>a</td></tr>'
+            . '</tbody><tfoot><tr><td>f</td></tr></tfoot></table><figcaption>c</figcaption></figure>',
+            "<table>\n<colgroup><col></colgroup>\n<tr>\n<td><p>a</p></td>\n</tr>\n</table>",
+        ];
+        foreach ($tables as $table) {
+            $this->assertSame($table, $helper->sanitizeUntrustedPostContent($table));
+        }
     }
 }

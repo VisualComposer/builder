@@ -127,8 +127,9 @@ describe('Test utilsService', () => {
       const sanitized = [
         '<p>[vcv_<b>]</b>widgets]</p>',
         '<p>[vc<b class="x">]</b>v_widgets]</p>',
-        '<p>[</p><table><tr><td>c</td></tr></table>',
-        '[<table><tr><td>c</td></tr></table>'
+        '<b>x</b>c',
+        '[vcxv_widgets]',
+        '[vc<table><tr><td>x</td></tr></table>v_widgets]'
       ]
       sanitized.forEach((html) => {
         expect(utils.normalizeHtml(textBlock(html))).not.toMatch(codeShortcode)
@@ -136,6 +137,14 @@ describe('Test utilsService', () => {
       // Without the sanitizing, a helper with content or text in a table joins the text around it.
       expect(utils.normalizeHtml(textBlock('<p>[<span class="vcvhelper">x</span>vcv_widgets]</p>'))).toMatch(codeShortcode)
       expect(utils.normalizeHtml(textBlock('[<table><tr><td>c</td></tr>vcv_widgets]</table>'))).toMatch(codeShortcode)
+      const notWellFormed = [
+        '[vc<table><tr><td>x</tbody>v_widgets]</table>',
+        '[vc<table><td>x</tr>v_widgets]</table>',
+        '[vc<table><tr><td>x<table></td></table></tr>v_widgets]</table>'
+      ]
+      notWellFormed.forEach((html) => {
+        expect(utils.normalizeHtml(textBlock(html))).toMatch(codeShortcode)
+      })
     })
     test('Utils Service escapeHtmlAttribute', () => {
       expect(utils.escapeHtmlAttribute('a"b\'c<d>e&f`g')).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f&#96;g')

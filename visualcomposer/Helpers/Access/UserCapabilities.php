@@ -22,6 +22,8 @@ class UserCapabilities implements Helper
      */
     protected const CODE_SHORTCODES = '/\[\s*\/?\s*(vcv_[a-z0-9_]+|vcvSingleImage)(?![\w-])/i';
 
+    protected const TABLE_TAGS = ['table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'];
+
     protected static $prefixedCapabilities = [];
 
     public function canEdit($sourceId)
@@ -253,6 +255,7 @@ class UserCapabilities implements Helper
      * more, nextpage and noteaser comments are kept. Quotes in text are encoded, except inside shortcodes,
      * so they still work after the editor saves the content. Plugin shortcodes that output code are removed;
      * if one remains in another form (for example written with character references), the result is empty.
+     * Editor helper classes are removed, and so are the table tags of tables that are not well formed.
      *
      * @param string $content
      *
@@ -271,15 +274,14 @@ class UserCapabilities implements Helper
             wp_kses_post($this->removeCodeShortcodes($content))
         );
         $parts = preg_split('/(<[^>]*>)/', (string)$content, -1, PREG_SPLIT_DELIM_CAPTURE);
-        $tableStack = [];
+        // The browser moves content out of tables that are not well formed, so their tags are removed.
+        $isTableKept = $this->isTableMarkupWellFormed($parts);
         foreach ($parts as $index => $part) {
             if ($index % 2 === 0) {
-                // Text in a table outside its cells is moved before the table by the browser.
-                $isMoved = $this->isInTableContext($tableStack) && trim($part, " \t\n\f\r") !== '';
-                $parts[ $index ] = $isMoved ? '' : $this->writePostContentText($part);
-            } elseif (preg_match('/^<(\/?)([a-zA-Z][^\s\/>]*)/', $part, $tag)) {
-                $isKept = $this->trackTableContext($tableStack, strtolower($tag[2]), $tag[1] === '/');
-                $parts[ $index ] = $isKept ? $this->removeHelperClass($this->escapeTagAttributes($part, true)) : '';
+                $parts[ $index ] = $this->writePostContentText($part);
+            } elseif (preg_match('/^<\/?([a-zA-Z][^\s\/>]*)/', $part, $tag)) {
+                $isRemoved = !$isTableKept && in_array(strtolower($tag[1]), self::TABLE_TAGS, true);
+                $parts[ $index ] = $isRemoved ? '' : $this->removeHelperClass($this->escapeTagAttributes($part, true));
             } else {
                 // Comments are checked again on the final parts. Other markup (<!...>, <?...>) is a comment
                 // to the browser and is removed.
@@ -299,66 +301,60 @@ class UserCapabilities implements Helper
     }
 
     /**
-     * @param array $stack Open table elements.
+     * Check that the tables of post content are strictly nested and closed, without text or other tags
+     * where the browser expects table parts. A row directly in a table is allowed.
+     *
+     * @param array $parts Text and tags, as split by sanitizeUntrustedPostContent().
      *
      * @return bool
      */
-    protected function isInTableContext(array $stack)
+    protected function isTableMarkupWellFormed(array $parts)
     {
-        return !empty($stack) && in_array(end($stack), ['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup'], true);
-    }
-
-    /**
-     * Follow the open table elements of untrusted post content, like the browser does.
-     *
-     * @param array $stack Open table elements.
-     * @param string $name Lower case tag name.
-     * @param bool $isEnd
-     *
-     * @return bool False for a tag that the browser moves out of the table or ignores.
-     */
-    protected function trackTableContext(array &$stack, $name, $isEnd)
-    {
-        $tableElements = ['table', 'tbody', 'thead', 'tfoot', 'tr', 'colgroup', 'td', 'th', 'caption'];
-        $isInTable = $this->isInTableContext($stack);
-        if ($isEnd) {
-            $position = array_search($name, array_reverse($stack, true), true);
-            if (in_array($name, $tableElements, true) && $position !== false) {
-                array_splice($stack, $position);
-
-                return true;
-            }
-
-            return !$isInTable;
-        }
         $parents = [
-            'tbody' => ['table'],
-            'thead' => ['table'],
-            'tfoot' => ['table'],
+            'table' => ['', 'td', 'th', 'caption'],
             'caption' => ['table'],
             'colgroup' => ['table'],
-            'tr' => ['table', 'tbody', 'thead', 'tfoot'],
-            'td' => ['table', 'tbody', 'thead', 'tfoot', 'tr'],
-            'th' => ['table', 'tbody', 'thead', 'tfoot', 'tr'],
+            'col' => ['table', 'colgroup'],
+            'thead' => ['table'],
+            'tbody' => ['table'],
+            'tfoot' => ['table'],
+            'tr' => ['table', 'thead', 'tbody', 'tfoot'],
+            'td' => ['tr'],
+            'th' => ['tr'],
         ];
-        if ($name === 'table') {
-            $stack[] = $name;
-        } elseif ($name === 'col') {
-            return in_array('table', $stack, true);
-        } elseif (isset($parents[ $name ])) {
-            if (!in_array('table', $stack, true)) {
-                return false;
+        $stack = [];
+        foreach ($parts as $index => $part) {
+            $current = $stack ? end($stack) : '';
+            $isTableContext = in_array($current, ['table', 'colgroup', 'thead', 'tbody', 'tfoot', 'tr'], true);
+            if ($index % 2 === 0) {
+                if ($isTableContext && trim($part, " \t\n\f\r") !== '') {
+                    return false;
+                }
+                continue;
             }
-            // Open cells and rows are closed by the browser.
-            while (!in_array(end($stack), $parents[ $name ], true)) {
+            if (!preg_match('/^<(\/?)([a-zA-Z][^\s\/>]*)/', $part, $tag)) {
+                continue;
+            }
+            $name = strtolower($tag[2]);
+            if (!isset($parents[ $name ])) {
+                if ($isTableContext) {
+                    return false;
+                }
+                continue;
+            }
+            if ($tag[1] === '/') {
+                if ($name === 'col' || $current !== $name) {
+                    return false;
+                }
                 array_pop($stack);
+            } elseif (!in_array($current, $parents[ $name ], true)) {
+                return false;
+            } elseif ($name !== 'col') {
+                $stack[] = $name;
             }
-            $stack[] = $name;
-        } else {
-            return !$isInTable;
         }
 
-        return true;
+        return empty($stack);
     }
 
     /**
@@ -372,7 +368,7 @@ class UserCapabilities implements Helper
     protected function removeHelperClass($tag)
     {
         return (string)preg_replace_callback(
-            '/ class="([^"]*)"/',
+            '/ class="([^"]*)"/i',
             function ($matches) {
                 $classes = preg_split('/[ \t\n\f\r]+/', $this->decodeCharacterReferences($matches[1]), -1, PREG_SPLIT_NO_EMPTY);
                 $kept = array_filter(
