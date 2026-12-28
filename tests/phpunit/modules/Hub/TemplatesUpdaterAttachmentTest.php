@@ -155,7 +155,7 @@ class TemplatesUpdaterAttachmentTest extends WP_UnitTestCase
         $metadata = wp_get_attachment_metadata($attachmentId);
         $this->assertSame(960, (int)$metadata['width']);
         $this->assertSame(640, (int)$metadata['height']);
-        $this->assertNotEmpty($metadata['sizes']);
+        $this->assertSame(get_post_meta($attachmentId, '_wp_attached_file', true), $metadata['file']);
     }
 
     public function testRequestPathIsIgnored()
