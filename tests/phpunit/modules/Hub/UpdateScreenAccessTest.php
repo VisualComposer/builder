@@ -21,7 +21,9 @@ class UpdateScreenAccessTest extends WP_UnitTestCase
 
     protected $agreeHubTerms;
 
-    protected $noticeText = 'Ask an administrator to open Visual Composer to finish the update.';
+    // As printed: esc_html__() turns ">" into "&gt;".
+    protected $noticeText = 'Visual Composer needs to finish an update before you can continue. '
+        . 'Ask an administrator to open Visual Composer &gt; Update in the WordPress dashboard.';
 
     public function setUp(): void
     {
@@ -165,6 +167,7 @@ class UpdateScreenAccessTest extends WP_UnitTestCase
         $this->assertNotSame('editor-output', $output);
         $this->assertStringContainsString($this->noticeText, $output);
         $this->assertStringNotContainsString('data-section="vcv-update"', $output);
+        $this->assertStringContainsString('Go to Dashboard</a>', $output);
         $this->assertEquals(1, vchelper('Options')->get('bundleUpdateRequired'));
     }
 

@@ -344,7 +344,7 @@ class Update implements Helper
             'background:#fff;border-left:4px solid #dba617;box-shadow:0 1px 1px rgba(0,0,0,.04);'
             . 'margin:20px 0;padding:1px 12px;color:#3c434a;font-size:14px;',
             esc_html__(
-                'Visual Composer needs to be updated. Ask an administrator to open Visual Composer to finish the update.',
+                'Visual Composer needs to finish an update before you can continue. Ask an administrator to open Visual Composer > Update in the WordPress dashboard.',
                 'visualcomposer'
             )
         );

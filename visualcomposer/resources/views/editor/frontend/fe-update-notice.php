@@ -28,7 +28,7 @@ $outputHelper = vchelper('Output');
 <body>
 <div class="vcv-update-notice-wrapper">
     <?php $outputHelper->printNotEscaped($notice); ?>
-    <p><a href="<?php echo esc_url(admin_url()); ?>"><?php echo esc_html__('Back to the dashboard', 'visualcomposer'); ?></a></p>
+    <p><a href="<?php echo esc_url(admin_url()); ?>"><?php echo esc_html__('Go to Dashboard', 'visualcomposer'); ?></a></p>
 </div>
 </body>
 </html>
