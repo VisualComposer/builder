@@ -65,6 +65,17 @@ describe('Test utilsService', () => {
       expect(lazy).toBe('<div class="zoom"><div class="vcv-lozad"></div></div>')
       expect(utils.normalizeHtml(`<p ${attr}="${token}">k</p>`)).toBe('<p>k</p>')
     })
+    test('Utils Service normalizeHtml keeps comments in helper children as comments', () => {
+      const inner = '<div class="vcvhelper" data-vcvs-html="&lt;b class=&quot;inner&quot;&gt;x&lt;/b&gt;"></div>'
+      const comment = `<!--[vcvSourceHtml]</div></div>${inner}[/vcvSourceHtml]-->`
+      const layout = `<div class="row"><div class="vcvhelper" data-vcvs-html="[shortcode]"><div class="out">${comment}</div></div></div>`
+      const result = utils.normalizeHtml(layout)
+      expect(result).toBe('<div class="row">[shortcode]</div>')
+      expect(result).not.toContain('class="inner"')
+
+      // The text content doesn't turn the comment into markup either.
+      expect(utils.getTextContent(`<p>a</p>${comment}`)).toBe('a')
+    })
     test('Utils Service escapeHtmlAttribute', () => {
       expect(utils.escapeHtmlAttribute('a"b\'c<d>e&f`g')).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f&#96;g')
       expect(utils.escapeHtmlAttribute(0)).toBe('0')

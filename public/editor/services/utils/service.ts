@@ -239,9 +239,6 @@ const API = {
     })
   },
   normalizeHtml (data:string) {
-    data = data
-      .replace(/<!--\[vcvSourceHtml]/g, '')
-      .replace(/\[\/vcvSourceHtml]-->/g, '')
     // .replace(/&quot;/g, "'")
     const range = document.createRange()
     const documentFragment = range.createContextualFragment(data)
@@ -301,8 +298,6 @@ const API = {
   },
   getTextContent (data:string) {
     data = data
-      .replace(/<!--\[vcvSourceHtml]/g, '')
-      .replace(/\[\/vcvSourceHtml]-->/g, '')
       .replace(/<\//g, ' </')
     // .replace(/&quot;/g, "'")
     // TODO: filter HTML for shortcodes
