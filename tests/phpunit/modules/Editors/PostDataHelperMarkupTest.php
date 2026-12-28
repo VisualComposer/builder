@@ -79,10 +79,27 @@ class PostDataHelperMarkupTest extends WP_UnitTestCase
             '<!--> <img data-vcvs-a=1>' => '<!--> <img  >',
             // A comment with a marker is replaced, so the text around it can't join.
             '<<!--[vcvSourceHtml]x[/vcvSourceHtml]-->img src=x>' => '<<!---->img src=x>',
+            // The content of raw text elements is text up to their end tag.
+            '<textarea><!--</textarea><img data-vcvs-onerror=1>-->' => '<textarea><!--</textarea><img  >-->',
+            '<TITLE><!--</title ><img data-vcvs-a=1>' => '<TITLE><!--</title ><img  >',
+            '<script>"<a title=\'"</script><img data-vcvs-a=1>\'' => '<script>"<a title=\'"</script><img  >\'',
+            '<plaintext></plaintext><b data-vcvs-x=1>' => '<plaintext></plaintext><b data-vcvs-x=1>',
+            '<style><b data-vcvs-x=1></style>' => '<style><b data-vcvs-x=1></style>',
         ];
         foreach ($cases as $value => $expected) {
             $this->assertSame($expected, $this->strip($value), $value);
         }
+    }
+
+    public function testManyCommentsAreReadInOnePass()
+    {
+        $value = '<b data-vcvs-x="1">t</b>' . str_repeat('<!--a-->', 20000);
+        $start = microtime(true);
+
+        $result = $this->strip($value);
+
+        $this->assertSame('<b  >t</b>' . str_repeat('<!--a-->', 20000), $result);
+        $this->assertLessThan(2, microtime(true) - $start);
     }
 
     public function testTextAndOtherAttributesAreKept()

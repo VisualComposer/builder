@@ -119,6 +119,12 @@ class PostDataController extends Container implements Module
             } elseif (ctype_alpha($next) || ($next === '/' && ctype_alpha($afterNext))) {
                 list($tag, $position) = $this->readTag($html, $start);
                 $output .= $tag;
+                if (ctype_alpha($next)) {
+                    // The content of these elements is text up to their end tag.
+                    $textEnd = $this->getRawTextEnd($html, $tag, $position);
+                    $output .= substr($html, $position, $textEnd - $position);
+                    $position = $textEnd;
+                }
             } elseif ($next === '!' || $next === '?' || $next === '/') {
                 // A bogus comment, ends at the first ">".
                 $end = strpos($html, '>', $start + 1);
@@ -145,15 +151,38 @@ class PostDataController extends Container implements Module
         if (preg_match('/\G<!--(?:>|->)/', $html, $matches, 0, $start)) {
             return $start + strlen($matches[0]);
         }
-        $ends = [];
-        foreach (['-->', '--!>'] as $closing) {
-            $found = strpos($html, $closing, $start + 4);
-            if ($found !== false) {
-                $ends[] = $found + strlen($closing);
-            }
+        if (preg_match('/--!?>/', $html, $matches, PREG_OFFSET_CAPTURE, $start + 4)) {
+            return $matches[0][1] + strlen($matches[0][0]);
         }
 
-        return $ends ? min($ends) : strlen($html);
+        return strlen($html);
+    }
+
+    /**
+     * @param string $html
+     * @param string $tag The start tag that was read.
+     * @param int $position Position after the start tag.
+     *
+     * @return int Position of the end tag of a raw text element, or $position for other elements.
+     */
+    protected function getRawTextEnd($html, $tag, $position)
+    {
+        if (!preg_match('/^<([a-zA-Z][^\s\/>]*)/', $tag, $matches)) {
+            return $position;
+        }
+        $name = strtolower($matches[1]);
+        if ($name === 'plaintext') {
+            return strlen($html);
+        }
+        $rawText = ['textarea', 'title', 'script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript'];
+        if (!in_array($name, $rawText, true)) {
+            return $position;
+        }
+        if (preg_match('/<\/' . $name . '[\t\n\f\r \/>]/i', $html, $end, PREG_OFFSET_CAPTURE, $position)) {
+            return $end[0][1];
+        }
+
+        return strlen($html);
     }
 
     /**
