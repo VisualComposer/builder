@@ -11,6 +11,7 @@ if (!defined('ABSPATH')) {
 use VisualComposer\Framework\Container;
 use VisualComposer\Framework\Illuminate\Support\Module;
 use VisualComposer\Helpers\Frontend;
+use VisualComposer\Helpers\PageLayout;
 use VisualComposer\Helpers\Request;
 use VisualComposer\Helpers\Traits\EventsFilters;
 use VisualComposer\Helpers\Traits\WpFiltersActions;
@@ -57,42 +58,59 @@ class PageEditableTemplatesController extends Container implements Module
 
     protected function viewPePageTemplate($originalTemplate, Frontend $frontendHelper, Request $requestHelper)
     {
-        if ($frontendHelper->isPageEditable()) {
-            if ($requestHelper->exists('vcv-template') && $requestHelper->exists('vcv-template-type')) {
-                return vcfilter(
-                    'vcv:editor:settings:peTemplate',
-                    $originalTemplate,
-                    [
-                        'type' => $requestHelper->input('vcv-template-type'),
-                        'value' => $requestHelper->input('vcv-template'),
-                        'stretchedContent' => (int)$requestHelper->input('vcv-template-stretched') === 1,
-                    ]
-                );
-            }
+        $templateType = $requestHelper->input('vcv-template-type');
+        $template = $requestHelper->input('vcv-template');
+        if (is_string($templateType) && is_string($template) && $frontendHelper->isPageEditable()) {
+            $stretched = $requestHelper->input('vcv-template-stretched');
+
+            return vcfilter(
+                'vcv:editor:settings:peTemplate',
+                $originalTemplate,
+                [
+                    'type' => $templateType,
+                    'value' => $template,
+                    'stretchedContent' => is_scalar($stretched) && (int)$stretched === 1,
+                ]
+            );
         }
 
         return $originalTemplate;
     }
 
-    protected function viewThemeTemplate($originalTemplate, $payload)
+    protected function viewThemeTemplate($originalTemplate, $payload, PageLayout $pageLayoutHelper)
     {
-        $isTheme = ($payload['type'] === 'theme' || ($payload['type'] === 'vc-custom-layout' && strpos($payload['value'], 'theme:') !== false));
-        if ($payload && $isTheme) {
-            $templateList = wp_get_theme()->get_page_templates();
-            if ($payload['type'] === 'vc-custom-layout') {
-                $payload['value'] = str_replace('theme:', '', $payload['value']);
-            }
-            if (isset($templateList[ $payload['value'] ])) {
-                return locate_template($payload['value']);
-            }
+        if (!$this->isValidPayload($payload)) {
+            return $originalTemplate;
         }
 
-        return $originalTemplate;
+        $template = '';
+        if ($payload['type'] === 'theme') {
+            $template = $payload['value'];
+        } elseif ($payload['type'] === 'vc-custom-layout' && strpos($payload['value'], 'theme:') === 0) {
+            $template = substr($payload['value'], strlen('theme:'));
+        }
+
+        $path = $pageLayoutHelper->getThemeTemplatePath($template);
+
+        return $path ? $path : $originalTemplate;
+    }
+
+    /**
+     * @param mixed $payload
+     *
+     * @return bool
+     */
+    protected function isValidPayload($payload)
+    {
+        return is_array($payload)
+            && isset($payload['type'], $payload['value'])
+            && is_string($payload['type'])
+            && is_string($payload['value']);
     }
 
     protected function viewVcTemplate($originalTemplate, $payload)
     {
-        if ($payload && $payload['type'] === 'vc') {
+        if ($this->isValidPayload($payload) && $payload['type'] === 'vc') {
             if ($payload['value'] === 'blank') {
                 $stretched = isset($payload['stretchedContent']) ? $payload['stretchedContent'] : 0;
                 $template = 'blank' . ($stretched ? '-stretched' : '') . '-template.php';
