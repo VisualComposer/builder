@@ -306,4 +306,47 @@ class Update implements Helper
 
         return $licenseHelper->isPremiumEnabled() && $optionsHelper->get('bundleUpdateRequired');
     }
+
+    /**
+     * Check if the current user can run Hub update actions (hub:action:adminNonce):
+     * users with Hub download access, or with manage_options.
+     *
+     * @return bool
+     */
+    public function canRunHubActions()
+    {
+        return vchelper('HubDownload')->hasAccess() || vchelper('AccessCurrentUser')->wpAll('manage_options')->get();
+    }
+
+    /**
+     * Check if the current user can run the required update actions on the Update screen.
+     * Post update actions can be run by every user who gets the Update screen, Hub actions need canRunHubActions().
+     *
+     * @param array $requiredActions Result of getRequiredActions().
+     *
+     * @return bool
+     */
+    public function canRunRequiredActions($requiredActions)
+    {
+        return empty($requiredActions['actions']) || $this->canRunHubActions();
+    }
+
+    /**
+     * Notice for users who can't run the pending update.
+     *
+     * @return string
+     */
+    public function getUpdateNotice()
+    {
+        // Not the WordPress "notice" class: the plugin dashboard hides WordPress notices.
+        return sprintf(
+            '<div class="vcv-update-notice" style="%s"><p style="margin:.8em 0;line-height:1.5;">%s</p></div>',
+            'background:#fff;border-left:4px solid #dba617;box-shadow:0 1px 1px rgba(0,0,0,.04);'
+            . 'margin:20px 0;padding:1px 12px;color:#3c434a;font-size:14px;',
+            esc_html__(
+                'Visual Composer needs to finish an update before you can continue. Ask an administrator to open Visual Composer > Update in the WordPress dashboard.',
+                'visualcomposer'
+            )
+        );
+    }
 }

@@ -10,6 +10,7 @@ import { addServerRequestShortcodeToQueue, addShortcodeToQueueUpdate, setShortco
   from 'public/tools/updateHtmlWithServer'
 
 const documentManager = vcCake.getService('document')
+const utils = vcCake.getService('utils')
 const elementsStorage = vcCake.getStorage('elements')
 const wordpressDataStorage = vcCake.getStorage('wordpressData')
 const workspaceStorage = vcCake.getStorage('workspace')
@@ -541,6 +542,7 @@ export default class ContentEditableComponent extends React.Component {
       onMouseMove: this.handleMouseMove,
       onMouseDown: this.handleMouseDown,
       'data-vcvs-html': this.state.realContent,
+      [utils.helperTokenAttribute]: utils.getHelperToken(),
       'data-vcv-content-editable-inline-mode': this.getInlineMode() || 'html'
     }
     props.ref = (ref) => { this.ref = ref }

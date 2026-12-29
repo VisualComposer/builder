@@ -22,6 +22,8 @@ class UserCapabilities implements Helper
      */
     protected const CODE_SHORTCODES = '/\[\s*\/?\s*(vcv_[a-z0-9_]+|vcvSingleImage)(?![\w-])/i';
 
+    protected const TABLE_TAGS = ['table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'];
+
     protected static $prefixedCapabilities = [];
 
     public function canEdit($sourceId)
@@ -247,6 +249,210 @@ class UserCapabilities implements Helper
     }
 
     /**
+     * Sanitize post content that was not written by a trusted user before the editor imports it:
+     * HTML goes through wp_kses_post, then reserved editor attributes (data-vcvs-*) and unsafe URL schemes
+     * are removed. Only block markers and the
+     * more, nextpage and noteaser comments are kept. Quotes in text are encoded, except inside shortcodes,
+     * so they still work after the editor saves the content. Plugin shortcodes that output code are removed;
+     * if one remains in another form (for example written with character references), the result is empty.
+     * Editor helper classes are removed, and so are the table tags of tables that are not well formed.
+     *
+     * @param string $content
+     *
+     * @return string
+     */
+    public function sanitizeUntrustedPostContent($content)
+    {
+        if (!is_string($content) || $content === '') {
+            return '';
+        }
+        $content = preg_replace_callback(
+            '/<!--.*?(-->|$)/s',
+            function ($matches) {
+                return $this->sanitizePostContentComment($matches[0]);
+            },
+            wp_kses_post($this->removeCodeShortcodes($content))
+        );
+        $parts = preg_split('/(<[^>]*>)/', (string)$content, -1, PREG_SPLIT_DELIM_CAPTURE);
+        // The browser moves content out of tables that are not well formed, so their tags are removed.
+        $isTableKept = $this->isTableMarkupWellFormed($parts);
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 0) {
+                $parts[ $index ] = $this->writePostContentText($part);
+            } elseif (preg_match('/^<\/?([a-zA-Z][^\s\/>]*)/', $part, $tag)) {
+                $isRemoved = !$isTableKept && in_array(strtolower($tag[1]), self::TABLE_TAGS, true);
+                $parts[ $index ] = $isRemoved ? '' : $this->removeHelperClass($this->escapeTagAttributes($part, true));
+            } else {
+                // Comments are checked again on the final parts. Other markup (<!...>, <?...>) is a comment
+                // to the browser and is removed.
+                $parts[ $index ] = strpos($part, '<!--') === 0 ? $this->sanitizePostContentComment($part) : '';
+            }
+        }
+        $content = implode('', $parts);
+        // Checked on the result, also with tags and comments left out: the editor can remove a tag between
+        // two parts of the text. The text must not contain the name of such a shortcode at all.
+        $text = (string)preg_replace('/<[^>]*>/', '', $content);
+        $hasCodeShortcodeName = preg_match('/vcv_[a-z0-9_]|vcvSingleImage/i', $this->decodeCharacterReferences($text));
+        if ($hasCodeShortcodeName || $this->hasCodeShortcode($content) || $this->hasCodeShortcode($text)) {
+            return '';
+        }
+
+        return $content;
+    }
+
+    /**
+     * Check that the tables of post content are strictly nested and closed, without text or other tags
+     * where the browser expects table parts. A row directly in a table is allowed.
+     *
+     * @param array $parts Text and tags, as split by sanitizeUntrustedPostContent().
+     *
+     * @return bool
+     */
+    protected function isTableMarkupWellFormed(array $parts)
+    {
+        $parents = [
+            'table' => ['', 'td', 'th', 'caption'],
+            'caption' => ['table'],
+            'colgroup' => ['table'],
+            'col' => ['table', 'colgroup'],
+            'thead' => ['table'],
+            'tbody' => ['table'],
+            'tfoot' => ['table'],
+            'tr' => ['table', 'thead', 'tbody', 'tfoot'],
+            'td' => ['tr'],
+            'th' => ['tr'],
+        ];
+        $stack = [];
+        foreach ($parts as $index => $part) {
+            $current = $stack ? end($stack) : '';
+            $isTableContext = in_array($current, ['table', 'colgroup', 'thead', 'tbody', 'tfoot', 'tr'], true);
+            if ($index % 2 === 0) {
+                if ($isTableContext && trim($part, " \t\n\f\r") !== '') {
+                    return false;
+                }
+                continue;
+            }
+            if (!preg_match('/^<(\/?)([a-zA-Z][^\s\/>]*)/', $part, $tag)) {
+                continue;
+            }
+            $name = strtolower($tag[2]);
+            if (!isset($parents[ $name ])) {
+                if ($isTableContext) {
+                    return false;
+                }
+                continue;
+            }
+            if ($tag[1] === '/') {
+                if ($name === 'col' || $current !== $name) {
+                    return false;
+                }
+                array_pop($stack);
+            } elseif (!in_array($current, $parents[ $name ], true)) {
+                return false;
+            } elseif ($name !== 'col') {
+                $stack[] = $name;
+            }
+        }
+
+        return empty($stack);
+    }
+
+    /**
+     * Remove the editor helper class from a tag written by escapeTagAttributes(): the editor removes
+     * helpers with their content when it saves the page.
+     *
+     * @param string $tag
+     *
+     * @return string
+     */
+    protected function removeHelperClass($tag)
+    {
+        return (string)preg_replace_callback(
+            '/ class="([^"]*)"/i',
+            function ($matches) {
+                $classes = preg_split('/[ \t\n\f\r]+/', $this->decodeCharacterReferences($matches[1]), -1, PREG_SPLIT_NO_EMPTY);
+                $kept = array_filter(
+                    $classes,
+                    function ($class) {
+                        return strcasecmp($class, 'vcvhelper') !== 0;
+                    }
+                );
+                if (count($kept) === count($classes)) {
+                    return $matches[0];
+                }
+
+                return $kept ? ' class="' . str_replace('=', '&#61;', esc_attr(implode(' ', $kept))) . '"' : '';
+            },
+            $tag
+        );
+    }
+
+    /**
+     * Keep a comment of untrusted post content only when it is a block marker as the block editor writes it
+     * (it writes < and > in attributes as \u003c and \u003e) or the more, nextpage or noteaser tag.
+     * Other comments are removed.
+     *
+     * @param string $comment
+     *
+     * @return string
+     */
+    protected function sanitizePostContentComment($comment)
+    {
+        if (preg_match('/^<!--\s+\/?wp:vcv-gutenberg-blocks\/dynamic-field-block\s/', $comment)) {
+            return $this->sanitizeDynamicFieldComment($comment);
+        }
+        $blockMarker = '\s+\/?wp:[a-z][a-z0-9_-]*(?:\/[a-z][a-z0-9_-]*)?\s+(?:\{[^<>]*\}\s+)?\/?';
+        $wpTag = 'more(?:\s(?:[^<>\[\]-]|-(?!-))*)?|nextpage|noteaser';
+        if (preg_match('/^<!--(?:' . $blockMarker . '|' . $wpTag . ')-->$/', $comment)) {
+            return $comment;
+        }
+
+        return '';
+    }
+
+    /**
+     * Write a text part of untrusted post content: quotes as entities show the same. Opening tags of shortcodes
+     * of other plugins and WordPress keep their quotes, so they still work when the editor saves the content.
+     *
+     * @param string $text
+     *
+     * @return string
+     */
+    protected function writePostContentText($text)
+    {
+        global $shortcode_tags;
+        $quotes = ['"' => '&quot;', "'" => '&#039;', '`' => '&#096;', '<' => '&lt;'];
+        $tagNames = [];
+        if (!empty($shortcode_tags) && is_array($shortcode_tags)) {
+            // The plugin's own shortcodes are never written with quotes from untrusted content.
+            $tagNames = preg_grep('/^vcv/i', array_keys($shortcode_tags), PREG_GREP_INVERT);
+        }
+        if (empty($tagNames) || strpos($text, '[') === false) {
+            return strtr($text, $quotes);
+        }
+        $names = implode(
+            '|',
+            array_map(
+                function ($name) {
+                    return preg_quote($name, '/');
+                },
+                $tagNames
+            )
+        );
+        // Only the opening tag of a shortcode, without brackets inside it: enclosed content and anything
+        // nested (such as one of the plugin's own shortcodes) is text.
+        $written = preg_replace_callback(
+            '/\[(?:' . $names . ')(?![\w-])[^\[\]<]*\]|["\'`<]/',
+            function ($matches) use ($quotes) {
+                return isset($quotes[ $matches[0] ]) ? $quotes[ $matches[0] ] : $matches[0];
+            },
+            $text
+        );
+
+        return is_string($written) ? $written : strtr($text, $quotes);
+    }
+
+    /**
      * Sanitize editor elements (or any part of editor data) that were not saved by a trusted user:
      * Raw JS code is removed, HTML goes through wp_kses_post, script URLs, style expressions
      * and attribute break-outs are removed.
@@ -371,6 +577,19 @@ class UserCapabilities implements Helper
         if (!is_string($value)) {
             return false;
         }
+
+        return (bool)preg_match(self::CODE_SHORTCODES, $this->decodeCharacterReferences($value));
+    }
+
+    /**
+     * Decode character references like a browser does, also repeated ones.
+     *
+     * @param string $value
+     *
+     * @return string
+     */
+    protected function decodeCharacterReferences($value)
+    {
         $decoded = $value;
         for ($i = 0; $i < 3; $i++) {
             // Browsers also decode numeric references without the closing semicolon.
@@ -390,7 +609,7 @@ class UserCapabilities implements Helper
             $decoded = html_entity_decode($decoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         }
 
-        return (bool)preg_match(self::CODE_SHORTCODES, $decoded);
+        return $decoded;
     }
 
     /**

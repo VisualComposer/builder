@@ -104,7 +104,7 @@ addService('myTemplates', {
     const currentLayout = documentManager.all()
     const iframe = document.getElementById('vcv-editor-iframe') as HTMLIFrameElement
     const contentLayout = iframe ? iframe?.contentWindow?.document.querySelector('[data-vcv-module="content-layout"]') : false
-    const currentLayoutHtml = contentLayout ? utils.normalizeHtml(contentLayout.innerHTML) : ''
+    const currentLayoutHtml = contentLayout ? utils.normalizeLayoutHtml(contentLayout) : ''
     if (getType.call(name) === '[object String]' && name.length) {
       const templateType = 'template'
       return this.add(name, currentLayout, currentLayoutHtml, successCallback, errorCallback, false, templateType)

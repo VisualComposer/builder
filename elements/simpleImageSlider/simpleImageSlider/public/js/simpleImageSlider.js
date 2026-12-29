@@ -21,6 +21,8 @@
       swipeToSlide: slider[0].dataset.slickDisableSwipe !== 'on',
       touchMove: slider[0].dataset.slickDisableSwipe !== 'on'
     }
+    // Settings come only from the options above.
+    slider.removeAttr('data-slick').removeData('slick')
     if (slider.hasClass('slick-initialized')) {
       slider.vcSlick && slider.vcSlick('unslick')
     }
@@ -33,7 +35,12 @@
       // Use `function` keyword instead of arrow function for correct `this` keyword scope
       sliders.each(function () {
         const slider = $(this)
-        initSlider(slider)
+        // A list that can't be started must not stop the other sliders.
+        try {
+          initSlider(slider)
+        } catch (e) {
+          window.console && window.console.warn(e)
+        }
       })
     }
   }

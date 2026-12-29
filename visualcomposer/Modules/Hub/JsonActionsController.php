@@ -36,6 +36,12 @@ class JsonActionsController extends Container implements Module
         Logger $loggerHelper,
         Str $strHelper
     ) {
+        // Hub actions download and install Hub content: only users with Hub access or manage_options may run them.
+        // The internal callers (element, template and addon downloads) check their own Hub part first.
+        if (!vchelper('HubUpdate')->canRunHubActions()) {
+            return false;
+        }
+
         $isRequireUpdate = apply_filters('vcv:modules:hub:ajaxProcessAction:processRequire', false);
         if (empty($response)) {
             $response = [

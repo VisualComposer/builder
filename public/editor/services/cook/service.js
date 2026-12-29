@@ -11,6 +11,7 @@ import ContentEditableComponent from 'public/components/layoutHelpers/contentEdi
 
 const DocumentData = getService('document')
 const { getBlockRegexp, parseDynamicBlock } = getService('utils')
+const utils = getService('utils')
 const blockRegexp = getBlockRegexp()
 const dataManager = getService('dataManager')
 const roleManager = getService('roleManager')
@@ -143,6 +144,7 @@ const API = {
 
           return React.createElement(attribute.fieldType === 'htmleditor' ? 'div' : 'span', {
             className: 'vcvhelper',
+            [utils.helperTokenAttribute]: utils.getHelperToken(),
             dangerouslySetInnerHTML: {
               __html: beforeBlock + result + afterBlock
             },
@@ -666,7 +668,7 @@ const API = {
         layoutAtts[fieldKey] = fieldValue
       } else if ((typeName === 'htmleditor' && (!options || !options.inline)) || (isNested && options && options.inline)) {
         layoutAtts[fieldKey] = (
-          <div className='vcvhelper' data-vcvs-html={value} dangerouslySetInnerHTML={{ __html: value }} />
+          <div className='vcvhelper' {...{ [utils.helperTokenAttribute]: utils.getHelperToken() }} data-vcvs-html={value} dangerouslySetInnerHTML={{ __html: value }} />
         )
       } else if (typeName === 'dropdown' && !value && Object.prototype.hasOwnProperty.call(options, 'global') && options.global) {
         let globalOptions

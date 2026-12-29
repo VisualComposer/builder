@@ -157,7 +157,7 @@ export default class SaveController {
     return Promise.all(promises).then(() => {
       const iframe = document.getElementById('vcv-editor-iframe')
       const contentLayout = iframe ? iframe.contentWindow.document.querySelector('[data-vcv-module="content-layout"]') : false
-      const content = contentLayout ? utils.normalizeHtml(contentLayout.innerHTML) : ''
+      const content = contentLayout ? utils.normalizeLayoutHtml(contentLayout) : ''
 
       const requestData = {
         'vcv-action': 'setData:adminNonce',
