@@ -3,8 +3,8 @@ Contributors: VisualComposer,veidenbaums,nikitahl,orkunaybek,mrdollar4444,sqarf,
 Tags: page builder, drag and drop website builder, popup builder, landing page builder, theme builder
 Requires PHP: 8.2
 Requires at least: 5.5
-Tested up to: 7.1.5
-Stable tag: 45.16.7
+Tested up to: 7.2
+Stable tag: 45.16.8
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -221,6 +221,16 @@ It is both! Visual Composer’s free version works like a page builder where you
 5. Endless WordPress site design options - build a website just the way you want it with powerful features for beginners and pros.
 
 == Changelog ==
+= 45.16.8 =
+*Release Date - 2026-12-29*
+
+### Free:
+- Fix: Security fix to prevent Contributor from changing image attachment metadata and running Hub update actions
+- Fix: Security fix to prevent Contributor from adding unsafe HTML through post content and post values opened in the editor
+- Fix: Security fix to prevent Contributor from changing slider options through post content
+- Fix: Theme Builder footer now shows on the WooCommerce Checkout page with block themes, also when it comes from the All site setting
+- Add: Nano (XNO) to the currency options
+
 = 45.16.7 =
 *Release Date - 2026-12-08*
 
