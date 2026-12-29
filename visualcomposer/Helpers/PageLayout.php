@@ -48,6 +48,50 @@ class PageLayout implements Helper
     }
 
     /**
+     * Get the path of a theme page template, if the theme registers it for the post type
+     * or for pages (the editor offers page templates for every post type)
+     *
+     * @param mixed $template Template file relative to the theme, e.g. "templates/full-width.php".
+     * @param string|null $postType Post type of the rendered post, defaults to the current layout source post.
+     *
+     * @return string Full path to the template file or an empty string.
+     */
+    public function getThemeTemplatePath($template, $postType = null)
+    {
+        if (!is_string($template) || $template === '' || validate_file($template) !== 0) {
+            return '';
+        }
+
+        if (!is_string($postType) || $postType === '') {
+            $postType = $this->getSourcePostType();
+        }
+
+        $theme = wp_get_theme();
+        $isRegistered = array_key_exists($template, (array)$theme->get_page_templates(null, $postType));
+        if (!$isRegistered && $postType !== 'page') {
+            $isRegistered = array_key_exists($template, (array)$theme->get_page_templates(null, 'page'));
+        }
+        if (!$isRegistered) {
+            return '';
+        }
+
+        return (string)locate_template($template);
+    }
+
+    /**
+     * Get the post type of the post whose page layout is rendered
+     *
+     * @return string
+     */
+    protected function getSourcePostType()
+    {
+        $post = vchelper('PostType')->get(vcfilter('vcv:editor:settings:pageTemplatesLayouts:current:custom'));
+
+        // @codingStandardsIgnoreLine
+        return $post ? $post->post_type : 'page';
+    }
+
+    /**
      * Check if current page layout equals to "Default"
      *
      * @return bool
