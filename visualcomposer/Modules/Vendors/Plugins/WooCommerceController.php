@@ -23,6 +23,13 @@ class WooCommerceController extends Container implements Module
     use EventsFilters;
     use WpFiltersActions;
 
+    /**
+     * Template parts (by theme//slug) and synced patterns (by wp_block:id) already loaded in this request.
+     *
+     * @var array
+     */
+    protected $templateParts = [];
+
     public function __construct()
     {
         $this->wpAddAction('plugins_loaded', 'initialize', 16);
@@ -39,6 +46,8 @@ class WooCommerceController extends Container implements Module
         $this->addFilter('vcv:editors:editPostLinks:adminRowLinks', 'isShop');
         $this->addFilter('vcv:themeEditor:layoutController:getOtherPageTemplatePartData:isArchive', 'isCategory');
         $this->addFilter('vcv:ajax:elements:ajaxShortcode:adminNonce', 'removeGeoLocation', -1);
+        /** @see \VisualComposer\Modules\Vendors\Plugins\WooCommerceController::addCheckoutFooterTemplatePart */
+        $this->wpAddFilter('get_block_templates', 'addCheckoutFooterTemplatePart', 100, 3);
         $this->wpAddAction('enqueue_block_editor_assets', 'outputWooCommerce');
         $this->wpAddAction('edit_form_top', 'outputWooCommerce');
     }
@@ -255,6 +264,262 @@ class WooCommerceController extends Container implements Module
             || (is_shop() && vchelper('Options')->get('headerFooterSettingsPageType-woocommerce-shop'));
 
         return $isArchive && !$hasOwnSettings;
+    }
+
+    /**
+     * The WooCommerce "Page: Checkout" block template has no footer template part,
+     * so a Visual Composer footer selected for the checkout has no place to replace.
+     * Add a footer template part to the template used on the front end of the checkout.
+     *
+     * @param \WP_Block_Template[] $templates
+     * @param array $query
+     * @param string $templateType
+     *
+     * @return \WP_Block_Template[]
+     */
+    protected function addCheckoutFooterTemplatePart($templates, $query, $templateType)
+    {
+        if (
+            $templateType !== 'wp_template'
+            || !is_array($templates)
+            || is_admin()
+            || wp_doing_ajax()
+            || $this->isRestRequest()
+            // The editor asks the front end for the template of a page, keep it as saved.
+            || vchelper('Request')->exists('_wp-find-template')
+            // Before the main query, the current page isn't known yet.
+            || !did_action('wp')
+            || !$this->isBlockThemeCheckout()
+            || !$this->getCheckoutFooterId()
+        ) {
+            return $templates;
+        }
+
+        return $this->addFooterTemplatePart($templates, 'page-checkout');
+    }
+
+    /**
+     * @return bool
+     */
+    protected function isRestRequest()
+    {
+        return defined('REST_REQUEST') && REST_REQUEST;
+    }
+
+    /**
+     * Check if the current page is the WooCommerce checkout shown with a block theme.
+     *
+     * @return bool
+     */
+    protected function isBlockThemeCheckout()
+    {
+        return function_exists('wp_is_block_theme')
+            && wp_is_block_theme()
+            && function_exists('is_checkout')
+            && is_checkout();
+    }
+
+    /**
+     * Get the Visual Composer footer id used on the checkout page.
+     * Returns 0 when no Theme Builder footer will be shown in place of the theme footer.
+     *
+     * @return int
+     */
+    protected function getCheckoutFooterId()
+    {
+        if (!post_type_exists('vcv_footers')) {
+            return 0;
+        }
+
+        $previewHelper = vchelper('Preview');
+        $sourceId = (int)get_the_ID();
+        if (
+            $sourceId
+            && get_post_meta(
+                $previewHelper->updateSourceIdWithPreviewId($sourceId),
+                '_' . VCV_PREFIX . 'page-template',
+                true
+            ) === 'theme:standard'
+        ) {
+            return 0;
+        }
+
+        $footerId = '';
+        if ($sourceId) {
+            $footerId = get_post_meta(
+                $previewHelper->updateSourceIdWithAutosaveId($sourceId),
+                '_' . VCV_PREFIX . 'FooterTemplateId',
+                true
+            );
+        }
+
+        if (empty($footerId) || $footerId === 'default') {
+            $footerId = vchelper('Assets')->getTemplatePartId('footer');
+        }
+
+        $footerId = (int)$footerId;
+        // Only a published footer is shown.
+        if (!$footerId || get_post_status($footerId) !== 'publish') {
+            return 0;
+        }
+
+        return $footerId;
+    }
+
+    /**
+     * Add a footer template part to the block template with the given slug when it doesn't have one.
+     * The part has no slug, so it renders nothing unless the Theme Builder footer replaces it.
+     *
+     * @param \WP_Block_Template[] $templates
+     * @param string $slug
+     *
+     * @return \WP_Block_Template[]
+     */
+    protected function addFooterTemplatePart($templates, $slug)
+    {
+        foreach ($templates as $key => $template) {
+            if (
+                !is_object($template)
+                || !isset($template->slug, $template->content)
+                || $template->slug !== $slug
+                || !is_string($template->content)
+                || $this->hasFooterTemplatePart(parse_blocks($template->content))
+            ) {
+                continue;
+            }
+            $template = clone $template;
+            $template->content .= "\n" . '<!-- wp:template-part {"tagName":"footer"} /-->';
+            $templates[ $key ] = $template;
+        }
+
+        return $templates;
+    }
+
+    /**
+     * Check if the blocks have a footer the Theme Builder footer replaces: any block with
+     * the footer HTML element or area, or a template part whose slug is a footer-area part.
+     * Blocks inside the template parts and synced patterns the blocks use are checked too.
+     *
+     * @param array $blocks
+     * @param array $visited Template parts and synced patterns being checked, by theme//slug or wp_block:id.
+     * @param int $depth
+     *
+     * @return bool
+     */
+    protected function hasFooterTemplatePart($blocks, $visited = [], $depth = 0)
+    {
+        if (!is_array($blocks) || $depth > 10) {
+            return false;
+        }
+        foreach ($blocks as $block) {
+            if (!is_array($block)) {
+                continue;
+            }
+            $attrs = isset($block['attrs']) && is_array($block['attrs']) ? $block['attrs'] : [];
+            $blockName = isset($block['blockName']) ? $block['blockName'] : '';
+            $templatePart = false;
+            $usedKey = '';
+            $usedContent = '';
+            if ($blockName === 'core/template-part' && !empty($attrs['slug']) && is_string($attrs['slug'])) {
+                $theme = !empty($attrs['theme']) && is_string($attrs['theme']) ? $attrs['theme'] : get_stylesheet();
+                $usedKey = $theme . '//' . $attrs['slug'];
+                $templatePart = $this->getTemplatePart($attrs['slug'], $theme);
+                $usedContent = $templatePart ? $templatePart['content'] : '';
+            } elseif ($blockName === 'core/block' && !empty($attrs['ref']) && is_numeric($attrs['ref'])) {
+                $usedKey = 'wp_block:' . (int)$attrs['ref'];
+                $usedContent = $this->getSyncedPatternContent((int)$attrs['ref']);
+            }
+            if (!empty($attrs['tagName'])) {
+                $area = $attrs['tagName'];
+            } elseif (!empty($attrs['area'])) {
+                $area = $attrs['area'];
+            } else {
+                $area = $templatePart ? $templatePart['area'] : '';
+            }
+            if ($area === 'footer') {
+                return true;
+            }
+            if (
+                $usedContent !== ''
+                && !isset($visited[ $usedKey ])
+                && $this->hasFooterTemplatePart(
+                    parse_blocks($usedContent),
+                    $visited + [$usedKey => true],
+                    $depth + 1
+                )
+            ) {
+                return true;
+            }
+            if (
+                !empty($block['innerBlocks'])
+                && $this->hasFooterTemplatePart($block['innerBlocks'], $visited, $depth + 1)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Get the content of a synced pattern, as WordPress renders it: only a published one without a password.
+     *
+     * @param int $id
+     *
+     * @return string Empty when the pattern isn't shown.
+     */
+    protected function getSyncedPatternContent($id)
+    {
+        $key = 'wp_block:' . $id;
+        if (!array_key_exists($key, $this->templateParts)) {
+            $this->templateParts[ $key ] = '';
+            $post = $id > 0 ? get_post($id) : null;
+            if (
+                $post
+                // @codingStandardsIgnoreLine
+                && $post->post_type === 'wp_block'
+                // @codingStandardsIgnoreLine
+                && $post->post_status === 'publish'
+                // @codingStandardsIgnoreLine
+                && empty($post->post_password)
+                // @codingStandardsIgnoreLine
+                && is_string($post->post_content)
+            ) {
+                // @codingStandardsIgnoreLine
+                $this->templateParts[ $key ] = $post->post_content;
+            }
+        }
+
+        return $this->templateParts[ $key ];
+    }
+
+    /**
+     * Get the area and content of a template part, for example 'footer' for a part with another slug.
+     *
+     * @param string $slug
+     * @param string $theme
+     *
+     * @return array|false ['area' => string, 'content' => string] or false when the part isn't found.
+     */
+    protected function getTemplatePart($slug, $theme)
+    {
+        $key = $theme . '//' . $slug;
+        if (!array_key_exists($key, $this->templateParts)) {
+            $this->templateParts[ $key ] = false;
+            $templatePart = null;
+            if (function_exists('get_block_template')) {
+                $templatePart = get_block_template($key, 'wp_template_part');
+            }
+            if ($templatePart) {
+                $hasContent = !empty($templatePart->content) && is_string($templatePart->content);
+                $this->templateParts[ $key ] = [
+                    'area' => !empty($templatePart->area) ? (string)$templatePart->area : '',
+                    'content' => $hasContent ? $templatePart->content : '',
+                ];
+            }
+        }
+
+        return $this->templateParts[ $key ];
     }
 
     /**
