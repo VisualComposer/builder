@@ -10,6 +10,7 @@ if (!defined('ABSPATH')) {
 
 use VisualComposer\Framework\Container;
 use VisualComposer\Framework\Illuminate\Support\Module;
+use VisualComposer\Helpers\Frontend;
 use VisualComposer\Helpers\PageLayout;
 use VisualComposer\Helpers\PostType;
 use VisualComposer\Helpers\Request;
@@ -43,7 +44,8 @@ class PageTemplatesController extends Container implements Module
     protected function getCurrentTemplateLayout(
         $output,
         PostType $postTypeHelper,
-        Request $requestHelper
+        Request $requestHelper,
+        Frontend $frontendHelper
     ) {
         $postId = vcfilter('vcv:editor:settings:pageTemplatesLayouts:current:custom');
 
@@ -61,18 +63,18 @@ class PageTemplatesController extends Container implements Module
         $post = vchelper('Preview')->updateSourcePostWithAutosavePost($post);
 
         // check if custom vc template is set
-        // but check the request first for a live templates changing in the builder
-        if ($requestHelper->exists('vcv-template')) {
-            $customTemplate = $requestHelper->input('vcv-template');
-        } else {
-            $customTemplate = get_post_meta($post->ID, '_vcv-page-template', true);
-        }
-
-        if ($requestHelper->exists('vcv-template-type')) {
-            $customTemplateType = $requestHelper->input('vcv-template-type');
-        } else {
-            $customTemplateType = get_post_meta($post->ID, '_vcv-page-template-type', true);
-        }
+        // the request values are used only for the live layout switch in the editor
+        $isPageEditable = $frontendHelper->isPageEditable();
+        $customTemplate = $this->getLayoutValue(
+            $isPageEditable,
+            'vcv-template',
+            get_post_meta($post->ID, '_vcv-page-template', true)
+        );
+        $customTemplateType = $this->getLayoutValue(
+            $isPageEditable,
+            'vcv-template-type',
+            get_post_meta($post->ID, '_vcv-page-template-type', true)
+        );
 
         // don't use custom template type value if type is theme, use native wp template type
         if (empty($customTemplateType)) {
@@ -80,11 +82,12 @@ class PageTemplatesController extends Container implements Module
         }
         if ($customTemplateType === 'theme') {
             // @codingStandardsIgnoreLine
-            $customTemplate = $post->page_template;
+            $customTemplate = is_string($post->page_template) ? $post->page_template : '';
         }
 
-        if ($requestHelper->exists('vcv-template-stretched')) {
+        if ($isPageEditable && $requestHelper->exists('vcv-template-stretched')) {
             $templateStretch = $requestHelper->input('vcv-template-stretched', 0);
+            $templateStretch = is_scalar($templateStretch) ? $templateStretch : 0;
         } else {
             $templateStretch = get_post_meta($post->ID, '_vcv-page-template-stretch', true);
         }
@@ -120,12 +123,35 @@ class PageTemplatesController extends Container implements Module
         return $output;
     }
 
+    /**
+     * Get a page layout value from the editor request or from the stored meta
+     *
+     * @param bool $isPageEditable
+     * @param string $key Request key.
+     * @param mixed $storedValue
+     *
+     * @return string
+     */
+    protected function getLayoutValue($isPageEditable, $key, $storedValue)
+    {
+        $requestHelper = vchelper('Request');
+        if ($isPageEditable && $requestHelper->exists($key) && is_string($requestHelper->input($key))) {
+            return $requestHelper->input($key);
+        }
+
+        return is_string($storedValue) ? $storedValue : '';
+    }
+
     protected function viewPageTemplate(
         $originalTemplate,
         Request $requestHelper,
-        PageLayout $pageLayoutHelper
+        PageLayout $pageLayoutHelper,
+        Frontend $frontendHelper
     ) {
-        if ($requestHelper->input('vcv-template') === 'default' || $requestHelper->input('vcv-template') === 'theme:default') {
+        if (
+            in_array($requestHelper->input('vcv-template'), ['default', 'theme:default'], true)
+            && $frontendHelper->isPageEditable()
+        ) {
             return $originalTemplate;
         }
 
@@ -137,23 +163,29 @@ class PageTemplatesController extends Container implements Module
             ]
         );
 
-        if (empty($current) || validate_file($current['value']) !== 0) {
+        if (
+            !is_array($current)
+            || !isset($current['type'], $current['value'])
+            || !is_string($current['type'])
+            || !is_string($current['value'])
+            || validate_file($current['value']) !== 0
+        ) {
             return $originalTemplate;
         }
 
-        $result = $originalTemplate;
         // Since v41 we merging vc-custom-layout and theme
-        if ($current['type'] === 'vc-custom-layout' && strpos($current['value'], 'theme:') !== false) {
+        if ($current['type'] === 'vc-custom-layout' && strpos($current['value'], 'theme:') === 0) {
             $current['type'] = 'theme';
-            $current['value'] = str_replace('theme:', '', $current['value']);
+            $current['value'] = substr($current['value'], strlen('theme:'));
         }
 
+        $result = $originalTemplate;
         if ($current['type'] === 'theme') {
-            $result = locate_template($current['value']);
+            $result = $pageLayoutHelper->getThemeTemplatePath($current['value']);
             if (empty($result)) {
                 $result = $originalTemplate;
             }
-        } elseif ($current['value'] && $current['value'] !== 'default') {
+        } elseif ($current['value'] && $current['value'] !== 'default' && strpos($current['value'], 'theme:') === false) {
             $result = vcfilter('vcv:editor:settings:viewPageTemplate', $current['value'], $current);
             if ($result === $current['value']) {
                 $result = $originalTemplate;
