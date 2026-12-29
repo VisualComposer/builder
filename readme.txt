@@ -228,6 +228,7 @@ It is both! Visual Composer’s free version works like a page builder where you
 - Fix: Security fix to prevent Contributor from changing image attachment metadata and running Hub update actions
 - Fix: Security fix to prevent Contributor from adding unsafe HTML through post content and post values opened in the editor
 - Fix: Security fix to prevent Contributor from changing slider options through post content
+- Fix: Security fix to prevent visitors from changing which template file is loaded for a page
 - Add: Nano (XNO) to the currency options
 
 ### Premium:
