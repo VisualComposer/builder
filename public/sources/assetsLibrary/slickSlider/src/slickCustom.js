@@ -32,7 +32,7 @@ import './slickCustom.less';
 
     function Slick (element, settings) {
 
-      var _ = this, dataSettings;
+      var _ = this;
 
       _.defaults = {
         accessibility: true,
@@ -141,9 +141,8 @@ import './slickCustom.less';
       _.windowWidth = 0;
       _.windowTimer = null;
 
-      dataSettings = $(element).data('slick') || {};
-
-      _.options = $.extend({}, _.defaults, settings, dataSettings);
+      // Options come only from the script that starts the slider; the data-slick attribute is not read.
+      _.options = $.extend({}, _.defaults, settings);
 
       _.currentSlide = _.options.initialSlide;
 
