@@ -228,8 +228,10 @@ It is both! Visual Composer’s free version works like a page builder where you
 - Fix: Security fix to prevent Contributor from changing image attachment metadata and running Hub update actions
 - Fix: Security fix to prevent Contributor from adding unsafe HTML through post content and post values opened in the editor
 - Fix: Security fix to prevent Contributor from changing slider options through post content
-- Fix: Theme Builder footer now shows on the WooCommerce Checkout page with block themes, also when it comes from the All site setting
 - Add: Nano (XNO) to the currency options
+
+### Premium:
+- Fix: Theme Builder footer now shows on the WooCommerce Checkout page with block themes, also when it comes from the All site setting
 
 = 45.16.7 =
 *Release Date - 2026-12-08*
